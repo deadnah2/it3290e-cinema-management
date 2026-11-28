@@ -1,0 +1,365 @@
+// Dịch từ docs/schema.dbml, CHECK và index một phần nằm trong file migration
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// ===== Enum =====
+
+enum AgeRating {
+  P
+  K
+  T13
+  T16
+  T18
+
+  @@map("age_rating")
+}
+
+enum ScreenFormat {
+  F2D  @map("2D")
+  F3D  @map("3D")
+  IMAX
+
+  @@map("screen_format")
+}
+
+enum LanguageVersion {
+  subtitle
+  dubbed
+
+  @@map("language_version")
+}
+
+enum ShowtimeStatus {
+  scheduled
+  cancelled
+
+  @@map("showtime_status")
+}
+
+enum Gender {
+  male
+  female
+  other
+
+  @@map("gender")
+}
+
+enum EmployeeRole {
+  admin
+  manager
+  staff
+
+  @@map("employee_role")
+}
+
+enum DiscountType {
+  percent
+  fixed
+
+  @@map("discount_type")
+}
+
+enum BookingStatus {
+  pending
+  paid
+  cancelled
+
+  @@map("booking_status")
+}
+
+enum PaymentMethod {
+  cash
+  card
+  e_wallet
+
+  @@map("payment_method")
+}
+
+enum PaymentStatus {
+  pending
+  success
+  failed
+  refunded
+
+  @@map("payment_status")
+}
+
+enum ProductCategory {
+  food
+  drink
+  combo
+
+  @@map("product_category")
+}
+
+// ===== Phim, suất chiếu =====
+
+model Genre {
+  genreId     Int          @id @default(autoincrement()) @map("genre_id")
+  name        String       @unique @db.VarChar(30)
+  movieGenres MovieGenre[]
+
+  @@map("genre")
+}
+
+model MovieGenre {
+  movieId Int   @map("movie_id")
+  genreId Int   @map("genre_id")
+  movie   Movie @relation(fields: [movieId], references: [movieId], onDelete: Restrict)
+  genre   Genre @relation(fields: [genreId], references: [genreId], onDelete: Restrict)
+
+  @@id([movieId, genreId])
+  @@index([genreId])
+  @@map("movie_genre")
+}
+
+model Movie {
+  movieId     Int          @id @default(autoincrement()) @map("movie_id")
+  title       String       @db.VarChar(200)
+  description String?
+  durationMin Int          @map("duration_min")
+  releaseDate DateTime     @map("release_date") @db.Date
+  ageRating   AgeRating    @map("age_rating")
+  language    String?      @db.VarChar(30)
+  director    String?      @db.VarChar(100)
+  posterUrl   String?      @map("poster_url") @db.VarChar(500)
+  trailerUrl  String?      @map("trailer_url") @db.VarChar(500)
+  movieGenres MovieGenre[]
+  showtimes   Showtime[]
+
+  @@map("movie")
+}
+
+model Showtime {
+  showtimeId      Int             @id @default(autoincrement()) @map("showtime_id")
+  movieId         Int             @map("movie_id")
+  roomId          Int             @map("room_id")
+  format          ScreenFormat    @default(F2D)
+  languageVersion LanguageVersion @map("language_version")
+  startTime       DateTime        @map("start_time") @db.Timestamptz(6)
+  endTime         DateTime        @map("end_time") @db.Timestamptz(6)
+  basePrice       Int             @map("base_price")
+  status          ShowtimeStatus  @default(scheduled)
+  movie           Movie           @relation(fields: [movieId], references: [movieId], onDelete: Restrict)
+  room            Room            @relation(fields: [roomId], references: [roomId], onDelete: Restrict)
+  bookings        Booking[]
+
+  @@index([roomId, startTime])
+  @@index([movieId])
+  @@map("showtime")
+}
+
+// ===== Rạp, phòng, ghế =====
+
+model Cinema {
+  cinemaId  Int        @id @default(autoincrement()) @map("cinema_id")
+  name      String     @db.VarChar(100)
+  address   String     @db.VarChar(255)
+  city      String     @db.VarChar(50)
+  hotline   String?    @db.VarChar(15)
+  rooms     Room[]
+  employees Employee[]
+
+  @@map("cinema")
+}
+
+model Room {
+  roomId    Int          @id @default(autoincrement()) @map("room_id")
+  cinemaId  Int          @map("cinema_id")
+  name      String       @db.VarChar(20)
+  roomType  ScreenFormat @map("room_type")
+  cinema    Cinema       @relation(fields: [cinemaId], references: [cinemaId], onDelete: Restrict)
+  seats     Seat[]
+  showtimes Showtime[]
+
+  @@unique([cinemaId, name])
+  @@map("room")
+}
+
+model SeatType {
+  seatTypeId Int     @id @default(autoincrement()) @map("seat_type_id")
+  name       String  @unique @db.VarChar(20)
+  surcharge  Int     @default(0)
+  isCouple   Boolean @default(false) @map("is_couple")
+  seats      Seat[]
+
+  @@map("seat_type")
+}
+
+model Seat {
+  seatId     Int      @id @default(autoincrement()) @map("seat_id")
+  roomId     Int      @map("room_id")
+  seatTypeId Int      @map("seat_type_id")
+  seatRow    String   @map("seat_row") @db.Char(1)
+  seatNumber Int      @map("seat_number")
+  isActive   Boolean  @default(true) @map("is_active")
+  room       Room     @relation(fields: [roomId], references: [roomId], onDelete: Restrict)
+  seatType   SeatType @relation(fields: [seatTypeId], references: [seatTypeId], onDelete: Restrict)
+  tickets    Ticket[]
+
+  @@unique([roomId, seatRow, seatNumber])
+  @@map("seat")
+}
+
+// ===== Người dùng =====
+
+model Employee {
+  employeeId       Int          @id @default(autoincrement()) @map("employee_id")
+  cinemaId         Int?         @map("cinema_id")
+  fullName         String       @map("full_name") @db.VarChar(100)
+  email            String       @unique @db.VarChar(100)
+  phone            String?      @db.VarChar(10)
+  passwordHash     String       @map("password_hash") @db.VarChar(255)
+  role             EmployeeRole
+  hiredDate        DateTime     @map("hired_date") @db.Date
+  isActive         Boolean      @default(true) @map("is_active")
+  cinema           Cinema?      @relation(fields: [cinemaId], references: [cinemaId], onDelete: Restrict)
+  bookings         Booking[]
+  printedTickets   Ticket[]     @relation("TicketPrintedBy")
+  checkedInTickets Ticket[]     @relation("TicketCheckedInBy")
+
+  @@map("employee")
+}
+
+model Customer {
+  customerId    Int       @id @default(autoincrement()) @map("customer_id")
+  fullName      String    @map("full_name") @db.VarChar(100)
+  email         String    @unique @db.VarChar(100)
+  phone         String    @unique @db.VarChar(10)
+  passwordHash  String    @map("password_hash") @db.VarChar(255)
+  dob           DateTime? @db.Date
+  gender        Gender?
+  loyaltyPoints Int       @default(0) @map("loyalty_points")
+  createdAt     DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  bookings      Booking[]
+
+  @@map("customer")
+}
+
+// ===== Đặt vé, thanh toán =====
+
+model Voucher {
+  voucherId      Int          @id @default(autoincrement()) @map("voucher_id")
+  code           String       @unique @db.VarChar(20)
+  description    String?      @db.VarChar(255)
+  discountType   DiscountType @map("discount_type")
+  discountValue  Int          @map("discount_value")
+  minOrderAmount Int          @default(0) @map("min_order_amount")
+  startDate      DateTime     @map("start_date") @db.Timestamptz(6)
+  endDate        DateTime     @map("end_date") @db.Timestamptz(6)
+  usageLimit     Int?         @map("usage_limit")
+  bookings       Booking[]
+
+  @@map("voucher")
+}
+
+model Booking {
+  bookingId       Int              @id @default(autoincrement()) @map("booking_id")
+  bookingCode     String           @unique @map("booking_code") @db.VarChar(10)
+  showtimeId      Int              @map("showtime_id")
+  customerId      Int?             @map("customer_id")
+  employeeId      Int?             @map("employee_id")
+  voucherId       Int?             @map("voucher_id")
+  createdAt       DateTime         @default(now()) @map("created_at") @db.Timestamptz(6)
+  status          BookingStatus    @default(pending)
+  discountAmount  Int              @default(0) @map("discount_amount")
+  pointsUsed      Int              @default(0) @map("points_used")
+  pointsEarned    Int              @default(0) @map("points_earned")
+  totalAmount     Int              @default(0) @map("total_amount")
+  showtime        Showtime         @relation(fields: [showtimeId], references: [showtimeId], onDelete: Restrict)
+  customer        Customer?        @relation(fields: [customerId], references: [customerId], onDelete: Restrict)
+  employee        Employee?        @relation(fields: [employeeId], references: [employeeId], onDelete: Restrict)
+  voucher         Voucher?         @relation(fields: [voucherId], references: [voucherId], onDelete: Restrict)
+  tickets         Ticket[]
+  payments        Payment[]
+  bookingProducts BookingProduct[]
+
+  @@unique([bookingId, showtimeId])
+  @@index([showtimeId])
+  @@index([customerId])
+  @@index([voucherId])
+  @@index([createdAt])
+  @@map("booking")
+}
+
+model TicketType {
+  ticketTypeId Int      @id @default(autoincrement()) @map("ticket_type_id")
+  name         String   @unique @db.VarChar(30)
+  discount     Int      @default(0)
+  description  String?  @db.VarChar(255)
+  tickets      Ticket[]
+
+  @@map("ticket_type")
+}
+
+model Ticket {
+  ticketId     Int        @id @default(autoincrement()) @map("ticket_id")
+  ticketCode   String     @unique @map("ticket_code") @db.VarChar(12)
+  bookingId    Int        @map("booking_id")
+  showtimeId   Int        @map("showtime_id")
+  seatId       Int        @map("seat_id")
+  ticketTypeId Int        @map("ticket_type_id")
+  price        Int
+  printedAt    DateTime?  @map("printed_at") @db.Timestamptz(6)
+  printedBy    Int?       @map("printed_by")
+  checkedInAt  DateTime?  @map("checked_in_at") @db.Timestamptz(6)
+  checkedInBy  Int?       @map("checked_in_by")
+  // Khóa ngoại kép giữ vé luôn cùng suất với đơn, onUpdate Restrict để đổi suất của đơn không kéo vé theo
+  booking      Booking    @relation(fields: [bookingId, showtimeId], references: [bookingId, showtimeId], onDelete: Restrict, onUpdate: Restrict)
+  seat         Seat       @relation(fields: [seatId], references: [seatId], onDelete: Restrict)
+  ticketType   TicketType @relation(fields: [ticketTypeId], references: [ticketTypeId], onDelete: Restrict)
+  printer      Employee?  @relation("TicketPrintedBy", fields: [printedBy], references: [employeeId], onDelete: Restrict)
+  checker      Employee?  @relation("TicketCheckedInBy", fields: [checkedInBy], references: [employeeId], onDelete: Restrict)
+
+  @@unique([showtimeId, seatId])
+  @@index([bookingId])
+  @@map("ticket")
+}
+
+model Payment {
+  paymentId       Int           @id @default(autoincrement()) @map("payment_id")
+  bookingId       Int           @map("booking_id")
+  amount          Int
+  method          PaymentMethod
+  status          PaymentStatus
+  transactionCode String?       @unique @map("transaction_code") @db.VarChar(50)
+  createdAt       DateTime      @default(now()) @map("created_at") @db.Timestamptz(6)
+  paidAt          DateTime?     @map("paid_at") @db.Timestamptz(6)
+  refundedAt      DateTime?     @map("refunded_at") @db.Timestamptz(6)
+  booking         Booking       @relation(fields: [bookingId], references: [bookingId], onDelete: Restrict)
+
+  @@index([bookingId])
+  @@map("payment")
+}
+
+// ===== Đồ ăn, nước uống =====
+
+model Product {
+  productId       Int              @id @default(autoincrement()) @map("product_id")
+  name            String           @db.VarChar(100)
+  category        ProductCategory
+  price           Int
+  isActive        Boolean          @default(true) @map("is_active")
+  bookingProducts BookingProduct[]
+
+  @@map("product")
+}
+
+model BookingProduct {
+  bookingId Int     @map("booking_id")
+  productId Int     @map("product_id")
+  quantity  Int
+  unitPrice Int     @map("unit_price")
+  booking   Booking @relation(fields: [bookingId], references: [bookingId], onDelete: Restrict)
+  product   Product @relation(fields: [productId], references: [productId], onDelete: Restrict)
+
+  @@id([bookingId, productId])
+  @@map("booking_product")
+}
