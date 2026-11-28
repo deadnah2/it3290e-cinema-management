@@ -1,0 +1,357 @@
+// Mọi mốc thời gian là timestamptz, app kết nối ở phiên UTC, báo cáo theo giờ Việt Nam dùng AT TIME ZONE 'Asia/Ho_Chi_Minh'
+
+// ===== Kiểu enum =====
+
+Enum age_rating {
+  P
+  K
+  T13
+  T16
+  T18
+}
+
+Enum screen_format {
+  "2D"
+  "3D"
+  IMAX
+}
+
+Enum language_version {
+  subtitle
+  dubbed
+}
+
+Enum showtime_status {
+  scheduled
+  cancelled
+}
+
+Enum gender {
+  male
+  female
+  other
+}
+
+Enum employee_role {
+  admin
+  manager
+  staff
+}
+
+Enum discount_type {
+  percent
+  fixed
+}
+
+Enum booking_status {
+  pending
+  paid
+  cancelled
+}
+
+Enum payment_method {
+  cash
+  card
+  e_wallet
+}
+
+Enum payment_status {
+  pending
+  success
+  failed
+  refunded
+}
+
+Enum product_category {
+  food
+  drink
+  combo
+}
+
+// ===== Phim, suất chiếu =====
+
+Table genre [headercolor: #6A1B9A] {
+  genre_id int [pk, increment]
+  name varchar(30) [not null, unique]
+}
+
+Table movie_genre [headercolor: #6A1B9A] {
+  movie_id int [not null, ref: > movie.movie_id]
+  genre_id int [not null, ref: > genre.genre_id]
+
+  indexes {
+    (movie_id, genre_id) [pk]
+    genre_id
+  }
+}
+
+Table movie [headercolor: #6A1B9A] {
+  movie_id int [pk, increment]
+  title varchar(200) [not null]
+  description text
+  duration_min int [not null, check: `duration_min > 0`]
+  release_date date [not null]
+  age_rating age_rating [not null]
+  language varchar(30)
+  director varchar(100)
+  poster_url varchar(500)
+  trailer_url varchar(500)
+}
+
+Table showtime [headercolor: #6A1B9A] {
+  showtime_id int [pk, increment]
+  movie_id int [not null, ref: > movie.movie_id]
+  room_id int [not null, ref: > room.room_id]
+  format screen_format [not null, default: '2D', note: 'Không vượt room_type (trigger)']
+  language_version language_version [not null]
+  start_time timestamptz [not null]
+  end_time timestamptz [not null, note: 'Trigger tính = start_time + duration_min + 15 phút dọn phòng']
+  base_price int [not null, check: `base_price > 0`, note: 'VND, quản lý đặt theo ngày, khung giờ, định dạng']
+  status showtime_status [not null, default: 'scheduled', note: 'cancelled = rạp huỷ suất, mọi đơn đã thanh toán được hoàn tiền']
+
+  indexes {
+    (room_id, start_time)
+    movie_id
+  }
+
+  checks {
+    `end_time > start_time` [name: 'showtime_time_chk']
+  }
+}
+
+// ===== Rạp, phòng, ghế =====
+
+Table cinema [headercolor: #2E7D32] {
+  cinema_id int [pk, increment]
+  name varchar(100) [not null]
+  address varchar(255) [not null]
+  city varchar(50) [not null]
+  hotline varchar(15)
+}
+
+Table room [headercolor: #2E7D32] {
+  room_id int [pk, increment]
+  cinema_id int [not null, ref: > cinema.cinema_id]
+  name varchar(20) [not null]
+  room_type screen_format [not null, note: 'Định dạng cao nhất phòng chiếu được (2D < 3D < IMAX)']
+
+  indexes {
+    (cinema_id, name) [unique]
+  }
+}
+
+Table seat_type [headercolor: #2E7D32] {
+  seat_type_id int [pk, increment]
+  name varchar(20) [not null, unique, note: 'Standard | VIP | Couple']
+  surcharge int [not null, default: 0, check: `surcharge >= 0`, note: 'Phụ thu cộng vào giá suất chiếu (VND)']
+  is_couple boolean [not null, default: false, note: 'Ghế đôi: ghế số lẻ n đi cặp với n+1, phải mua cả cặp']
+}
+
+Table seat [headercolor: #2E7D32] {
+  seat_id int [pk, increment]
+  room_id int [not null, ref: > room.room_id]
+  seat_type_id int [not null, ref: > seat_type.seat_type_id]
+  seat_row char(1) [not null]
+  seat_number int [not null, check: `seat_number > 0`]
+  is_active boolean [not null, default: true, note: 'false = ghế hỏng, không bán']
+
+  indexes {
+    (room_id, seat_row, seat_number) [unique]
+  }
+}
+
+// ===== Người dùng =====
+
+Table employee [headercolor: #EF6C00] {
+  employee_id int [pk, increment]
+  cinema_id int [ref: > cinema.cinema_id, note: 'NULL khi và chỉ khi role = admin']
+  full_name varchar(100) [not null]
+  email varchar(100) [not null, unique]
+  phone varchar(10) [check: `phone ~ '^[0-9]{10}$'`]
+  password_hash varchar(255) [not null]
+  role employee_role [not null, note: 'admin quản lý toàn chuỗi, manager và staff thuộc một rạp']
+  hired_date date [not null]
+  is_active boolean [not null, default: true, note: 'false = đã nghỉ, không đăng nhập được']
+
+  checks {
+    `(role = 'admin') = (cinema_id IS NULL)` [name: 'employee_admin_cinema_chk']
+  }
+}
+
+Table customer [headercolor: #EF6C00] {
+  customer_id int [pk, increment]
+  full_name varchar(100) [not null]
+  email varchar(100) [not null, unique]
+  phone varchar(10) [not null, unique, check: `phone ~ '^[0-9]{10}$'`]
+  password_hash varchar(255) [not null]
+  dob date
+  gender gender
+  loyalty_points int [not null, default: 0, check: `loyalty_points >= 0`, note: 'Số dư điểm, function thanh toán và huỷ suất cập nhật']
+  created_at timestamptz [not null, default: `now()`]
+}
+
+// ===== Đặt vé, thanh toán =====
+
+Table voucher [headercolor: #1565C0] {
+  voucher_id int [pk, increment]
+  code varchar(20) [not null, unique]
+  description varchar(255)
+  discount_type discount_type [not null]
+  discount_value int [not null, note: 'percent: 1..100, fixed: số tiền VND']
+  min_order_amount int [not null, default: 0, check: `min_order_amount >= 0`]
+  start_date timestamptz [not null]
+  end_date timestamptz [not null]
+  usage_limit int [check: `usage_limit > 0`, note: 'NULL = không giới hạn, chỉ đếm đơn paid']
+
+  checks {
+    `discount_value > 0 AND (discount_type <> 'percent' OR discount_value <= 100)` [name: 'voucher_value_chk']
+    `end_date > start_date` [name: 'voucher_dates_chk']
+  }
+}
+
+Table booking [headercolor: #1565C0] {
+  booking_id int [pk, increment]
+  booking_code varchar(10) [not null, unique, note: 'Mã đặt vé ngẫu nhiên, dùng lấy vé ở máy hoặc quầy']
+  showtime_id int [not null, ref: > showtime.showtime_id]
+  customer_id int [ref: > customer.customer_id, note: 'NULL = khách vãng lai mua tại quầy']
+  employee_id int [ref: > employee.employee_id, note: 'Nhân viên bán tại quầy, NULL = khách tự đặt online']
+  voucher_id int [ref: > voucher.voucher_id]
+  created_at timestamptz [not null, default: `now()`]
+  status booking_status [not null, default: 'pending']
+  discount_amount int [not null, default: 0, check: `discount_amount >= 0`, note: 'Tiền giảm từ voucher']
+  points_used int [not null, default: 0, check: `points_used >= 0`, note: '1 điểm = 1.000đ, đơn tại quầy không được dùng']
+  points_earned int [not null, default: 0, check: `points_earned >= 0`, note: 'floor(total_amount * 5 / 100 / 1000)']
+  total_amount int [not null, default: 0, check: `total_amount >= 0`, note: 'Tiền vé + đồ ăn - discount_amount - points_used * 1000, chốt lúc thanh toán']
+
+  indexes {
+    (booking_id, showtime_id) [unique, note: 'Cho ticket tham chiếu khóa ngoại kép']
+    showtime_id
+    customer_id
+    voucher_id
+    created_at
+  }
+
+  checks {
+    `customer_id IS NOT NULL OR employee_id IS NOT NULL` [name: 'booking_owner_chk']
+    `points_used = 0 OR customer_id IS NOT NULL` [name: 'booking_points_need_customer_chk']
+    `points_used = 0 OR employee_id IS NULL` [name: 'booking_counter_no_points_chk']
+    `points_earned = 0 OR customer_id IS NOT NULL` [name: 'booking_earn_need_customer_chk']
+    `voucher_id IS NOT NULL OR discount_amount = 0` [name: 'booking_discount_need_voucher_chk']
+  }
+}
+
+Table ticket_type [headercolor: #1565C0] {
+  ticket_type_id int [pk, increment]
+  name varchar(30) [not null, unique, note: 'Người lớn | HSSV | Trẻ em']
+  discount int [not null, default: 0, check: `discount >= 0`, note: 'Số tiền giảm so với giá người lớn (VND)']
+  description varchar(255) [note: 'Điều kiện, vd xuất trình thẻ sinh viên khi soát vé']
+}
+
+Table ticket [headercolor: #1565C0] {
+  ticket_id int [pk, increment]
+  ticket_code varchar(12) [not null, unique, note: 'Mã ngẫu nhiên trên QR điện tử và vé giấy, quét ở cửa']
+  booking_id int [not null]
+  showtime_id int [not null]
+  seat_id int [not null, ref: > seat.seat_id]
+  ticket_type_id int [not null, ref: > ticket_type.ticket_type_id]
+  price int [not null, check: `price >= 0`, note: 'Chốt = base_price + surcharge - discount lúc đặt']
+  printed_at timestamptz [note: 'NULL = chưa in vé giấy']
+  printed_by int [ref: > employee.employee_id, note: 'NULL mà printed_at có giá trị = máy tự động in']
+  checked_in_at timestamptz [note: 'NULL = chưa qua cửa']
+  checked_in_by int [ref: > employee.employee_id, note: 'Nhân viên soát vé']
+
+  indexes {
+    (showtime_id, seat_id) [unique, note: 'Một ghế chỉ bán một lần trong một suất']
+    booking_id
+  }
+
+  checks {
+    `printed_by IS NULL OR printed_at IS NOT NULL` [name: 'ticket_printed_chk']
+    `(checked_in_at IS NULL) = (checked_in_by IS NULL)` [name: 'ticket_checkin_pair_chk']
+  }
+}
+
+Ref: ticket.(booking_id, showtime_id) > booking.(booking_id, showtime_id)
+
+Table payment [headercolor: #1565C0] {
+  payment_id int [pk, increment]
+  booking_id int [not null, ref: > booking.booking_id]
+  amount int [not null, check: `amount > 0`]
+  method payment_method [not null, note: 'Khách online: card | e_wallet. Nhân viên: cash | card']
+  status payment_status [not null]
+  transaction_code varchar(50) [unique, note: 'Mã giao dịch, NULL nếu tiền mặt']
+  created_at timestamptz [not null, default: `now()`]
+  paid_at timestamptz
+  refunded_at timestamptz
+
+  indexes {
+    booking_id
+  }
+
+  checks {
+    `status NOT IN ('success', 'refunded') OR paid_at IS NOT NULL` [name: 'payment_paid_at_chk']
+    `(status = 'refunded') = (refunded_at IS NOT NULL)` [name: 'payment_refunded_pair_chk']
+  }
+
+  Note: 'Index một phần UNIQUE (booking_id) WHERE status = success: mỗi đơn chỉ một lần thanh toán thành công'
+}
+
+// ===== Đồ ăn, nước uống =====
+
+Table product [headercolor: #AD1457] {
+  product_id int [pk, increment]
+  name varchar(100) [not null]
+  category product_category [not null]
+  price int [not null, check: `price > 0`]
+  is_active boolean [not null, default: true]
+}
+
+Table booking_product [headercolor: #AD1457] {
+  booking_id int [not null, ref: > booking.booking_id]
+  product_id int [not null, ref: > product.product_id]
+  quantity int [not null, check: `quantity > 0`]
+  unit_price int [not null, check: `unit_price >= 0`, note: 'Chốt giá lúc mua']
+
+  indexes {
+    (booking_id, product_id) [pk]
+  }
+}
+
+// ===== Nhóm bảng =====
+
+TableGroup phim_suat_chieu [color: #6A1B9A] {
+  genre
+  movie_genre
+  movie
+  showtime
+  Note: 'Phim, suất chiếu'
+}
+
+TableGroup rap_phong_ghe [color: #2E7D32] {
+  cinema
+  room
+  seat_type
+  seat
+  Note: 'Rạp, phòng, ghế'
+}
+
+TableGroup nguoi_dung [color: #EF6C00] {
+  employee
+  customer
+  Note: 'Người dùng'
+}
+
+TableGroup dat_ve_thanh_toan [color: #1565C0] {
+  voucher
+  booking
+  ticket_type
+  ticket
+  payment
+  Note: 'Đặt vé, thanh toán'
+}
+
+TableGroup do_an [color: #AD1457] {
+  product
+  booking_product
+  Note: 'Đồ ăn, nước uống'
+}
