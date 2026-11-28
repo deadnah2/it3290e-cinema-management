@@ -7,6 +7,7 @@ import {
   LanguageVersion,
   PaymentMethod,
   PaymentStatus,
+  Prisma,
   ProductCategory,
   ScreenFormat,
   ShowtimeStatus,
@@ -533,7 +534,10 @@ async function main() {
     refundedAt?: Date;
   };
 
-  const createBooking = async (plan: TBookingPlan) => {
+  const createBooking = async (
+    db: Prisma.TransactionClient,
+    plan: TBookingPlan,
+  ) => {
     const { showtime } = plan;
     const staffs = staffByCinema.get(showtime.room.cinemaId)!;
     const seller = plan.online ? null : pick(staffs);
@@ -602,7 +606,7 @@ async function main() {
       : pick([PaymentMethod.cash, PaymentMethod.cash, PaymentMethod.card]);
     const isPaid = plan.status !== BookingStatus.pending;
 
-    await prisma.booking.create({
+    await db.booking.create({
       data: {
         bookingCode: makeCode(8),
         showtimeId: showtime.showtimeId,
@@ -671,37 +675,49 @@ async function main() {
       s.startTime.getTime() === cancelledStart,
   )!;
 
-  // Đơn của các suất đã chiếu: đa số đã vào cửa, một phần bỏ suất
   const pastShowtimes = showtimes.filter(
     (s) => s.endTime < now && s.showtimeId !== cancelledShowtime.showtimeId,
   );
-  for (let i = 0; i < 45; i++) {
-    await createBooking({
-      showtime: pick(pastShowtimes),
-      online: random() < 0.6,
-      member: random() < 0.5,
-      checkIn: random() < 0.8,
-      printed: random() < 0.6,
-      status: BookingStatus.paid,
-    });
-  }
 
-  // Đơn đã thanh toán của suất bị huỷ chuyển cancelled, tiền đã hoàn, vé giữ làm lịch sử
-  await prisma.showtime.update({
-    where: { showtimeId: cancelledShowtime.showtimeId },
-    data: { status: ShowtimeStatus.cancelled },
-  });
-  for (let i = 0; i < 3; i++) {
-    await createBooking({
-      showtime: cancelledShowtime,
-      online: true,
-      member: true,
-      checkIn: false,
-      printed: false,
-      status: BookingStatus.cancelled,
-      refundedAt: addMinutes(cancelledShowtime.startTime, -30),
-    });
-  }
+  // Vé của suất đã chiếu và suất bị huỷ sẽ bị trg_ticket_before_insert chặn, nên tắt riêng trigger đó khi chèn
+  // Tắt và bật lại trong cùng một transaction: seed lỗi giữa chừng thì trigger vẫn còn bật
+  await prisma.$transaction(
+    async (tx) => {
+      await tx.$executeRaw`ALTER TABLE ticket DISABLE TRIGGER trg_ticket_before_insert`;
+
+      // Đơn của các suất đã chiếu: đa số đã vào cửa, một phần bỏ suất
+      for (let i = 0; i < 45; i++) {
+        await createBooking(tx, {
+          showtime: pick(pastShowtimes),
+          online: random() < 0.6,
+          member: random() < 0.5,
+          checkIn: random() < 0.8,
+          printed: random() < 0.6,
+          status: BookingStatus.paid,
+        });
+      }
+
+      // Đơn đã thanh toán của suất bị huỷ chuyển cancelled, tiền đã hoàn, vé giữ làm lịch sử
+      await tx.showtime.update({
+        where: { showtimeId: cancelledShowtime.showtimeId },
+        data: { status: ShowtimeStatus.cancelled },
+      });
+      for (let i = 0; i < 3; i++) {
+        await createBooking(tx, {
+          showtime: cancelledShowtime,
+          online: true,
+          member: true,
+          checkIn: false,
+          printed: false,
+          status: BookingStatus.cancelled,
+          refundedAt: addMinutes(cancelledShowtime.startTime, -30),
+        });
+      }
+
+      await tx.$executeRaw`ALTER TABLE ticket ENABLE TRIGGER trg_ticket_before_insert`;
+    },
+    { timeout: 60000 },
+  );
 
   // Đơn treo quá hạn: chưa thanh toán, đã tự huỷ, vé đã xoá để trả ghế
   for (let i = 0; i < 2; i++) {
@@ -724,7 +740,7 @@ async function main() {
       s.startTime < addMinutes(now, 2 * 24 * 60),
   );
   for (let i = 0; i < 10; i++) {
-    await createBooking({
+    await createBooking(prisma, {
       showtime: pick(upcomingShowtimes),
       online: random() < 0.7,
       member: random() < 0.5,
