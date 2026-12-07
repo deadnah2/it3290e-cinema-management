@@ -97,13 +97,13 @@ Mỗi đơn có `booking_code`, dùng để lấy vé. Mỗi vé có `ticket_cod
 | Đơn online phải có khách, đơn tại quầy phải có nhân viên | `booking_owner_chk` |
 | Chỉ đơn có khách mới được dùng hoặc tích điểm. Đơn tại quầy không dùng điểm | `booking_points_need_customer_chk`, `booking_earn_need_customer_chk`, `booking_counter_no_points_chk` |
 | Có tiền giảm thì phải có voucher | `booking_discount_need_voucher_chk` |
-| Voucher còn hạn, đơn đủ giá trị tối thiểu, chưa hết lượt (chỉ đếm đơn đã thanh toán) | `fn_quote_booking`, `fn_pay_booking` (khóa dòng voucher khi thanh toán) |
-| Điểm dùng không vượt số dư và không vượt số tiền còn lại sau voucher. Số dư không bao giờ âm | `fn_pay_booking` (khóa dòng khách hàng), `CHECK (loyalty_points >= 0)` |
-| Tích điểm 5% số tiền thật trả, gồm cả vé và đồ ăn | `fn_pay_booking` |
-| Đơn tổng 0đ chuyển `paid` không cần payment | `fn_pay_booking` |
-| Mỗi đơn chỉ một lần thanh toán thành công | `fn_pay_booking` khóa dòng booking, cộng `UNIQUE(booking_id) WHERE status = 'success'` trên `payment` (SQL viết tay) |
-| Giữ ghế 10 phút. Quá hạn thì không thanh toán được, đơn tự huỷ, ghế được trả | `fn_booking_hold_minutes`, `fn_pay_booking`, `fn_expire_pending_bookings` (job chạy mỗi phút) |
-| Rạp huỷ suất (cho phép đến lúc suất kết thúc): đơn đã thanh toán chuyển `cancelled`, payment chuyển `refunded` kèm `refunded_at`, hoàn điểm đã dùng, thu lại điểm đã cộng (không để số dư dưới 0). Đơn đang chờ chuyển `cancelled` và xoá vé. Vé của đơn đã thanh toán được giữ làm lịch sử | `fn_cancel_showtime` (khóa mọi đơn của suất trước khi xử lý) |
+| Voucher còn hạn, đơn đủ giá trị tối thiểu, chưa hết lượt (chỉ đếm đơn đã thanh toán) | `fn_quote_booking`, `sp_pay_booking` (khóa dòng voucher khi thanh toán) |
+| Điểm dùng không vượt số dư và không vượt số tiền còn lại sau voucher. Số dư không bao giờ âm | `sp_pay_booking` (khóa dòng khách hàng), `CHECK (loyalty_points >= 0)` |
+| Tích điểm 5% số tiền thật trả, gồm cả vé và đồ ăn | `sp_pay_booking` |
+| Đơn tổng 0đ chuyển `paid` không cần payment | `sp_pay_booking` |
+| Mỗi đơn chỉ một lần thanh toán thành công | `sp_pay_booking` khóa dòng booking, cộng `UNIQUE(booking_id) WHERE status = 'success'` trên `payment` (SQL viết tay) |
+| Giữ ghế 10 phút. Quá hạn thì không thanh toán được, đơn tự huỷ, ghế được trả | `fn_booking_hold_minutes`, `sp_pay_booking`, `sp_expire_pending_bookings` (job chạy mỗi phút) |
+| Rạp huỷ suất (cho phép đến lúc suất kết thúc): đơn đã thanh toán chuyển `cancelled`, payment chuyển `refunded` kèm `refunded_at`, hoàn điểm đã dùng, thu lại điểm đã cộng (không để số dư dưới 0). Đơn đang chờ chuyển `cancelled` và xoá vé. Vé của đơn đã thanh toán được giữ làm lịch sử | `sp_cancel_showtime` (khóa mọi đơn của suất trước khi xử lý) |
 | Payment `refunded` khi và chỉ khi có `refunded_at`. Payment `success` hoặc `refunded` phải có `paid_at` | `payment_refunded_pair_chk`, `payment_paid_at_chk` |
 | Chỉ in vé và soát vé cho đơn đã thanh toán. Mỗi vé chỉ vào cửa một lần, trong khung 30 phút trước đến 30 phút sau giờ chiếu | Kiểm tra khi in, `fn_check_in` (`UPDATE ... WHERE checked_in_at IS NULL`) |
 | Chỉ in lại vé (khi khách làm mất) nếu vé chưa vào cửa | Kiểm tra khi in lại |
@@ -114,7 +114,7 @@ Mỗi đơn có `booking_code`, dùng để lấy vé. Mỗi vé có `ticket_cod
 
 **Cố ý lưu** các giá trị sau làm "ảnh chụp" tại thời điểm giao dịch, để doanh thu cũ không đổi khi đổi giá: `ticket.price`, `booking_product.unit_price`, `booking.total_amount`, `booking.discount_amount`, `booking.points_used`, `booking.points_earned`.
 
-`customer.loyalty_points` là số dư lưu sẵn. Nó tính lại được từ tổng `points_earned` trừ tổng `points_used` của các đơn đã thanh toán, nhưng lưu lại để khỏi phải cộng dồn mỗi lần đọc. Chỉ `fn_pay_booking` và `fn_cancel_showtime` được sửa cột này.
+`customer.loyalty_points` là số dư lưu sẵn. Nó tính lại được từ tổng `points_earned` trừ tổng `points_used` của các đơn đã thanh toán, nhưng lưu lại để khỏi phải cộng dồn mỗi lần đọc. Chỉ `sp_pay_booking` và `sp_cancel_showtime` được sửa cột này.
 
 ## 6. Mở rộng (chưa làm)
 
