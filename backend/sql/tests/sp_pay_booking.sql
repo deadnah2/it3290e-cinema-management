@@ -49,7 +49,8 @@ INSERT INTO bk VALUES
   ('big', pg_temp.new_booking(2, 1)),
   ('small', pg_temp.new_booking(1, 0)),
   ('atomic', pg_temp.new_booking(1, 0)),
-  ('expired', pg_temp.new_booking(1, 0, now() - interval '11 minutes'));
+  ('expired', pg_temp.new_booking(1, 0, now() - interval '11 minutes')),
+  ('during', pg_temp.new_booking(1, 0));
 -- Đơn của suất đã huỷ, không có vé vì trigger không cho bán vé suất đã huỷ
 INSERT INTO booking (booking_code, showtime_id, customer_id)
 SELECT substr(md5(random()::text), 1, 10), cancelled_showtime_id, customer_id FROM ctx;
@@ -137,6 +138,26 @@ $sql$);
 -- Ca 7, sai: đơn không tồn tại
 CALL pg_temp.expect_error('BOOKING_NOT_FOUND', $sql$
   CALL sp_pay_booking(999999, 'card')
+$sql$);
+
+-- Ca 8, sai: khách đang ở màn hình thanh toán thì quản lý huỷ suất, đơn chờ đã bị chuyển cancelled
+-- Khách phải thấy lý do là suất bị huỷ, không phải trạng thái đơn
+DO $$
+DECLARE
+  v_showtime_id int;
+  v_manager_id  int;
+  v_count       int;
+BEGIN
+  SELECT s.showtime_id, min(e.employee_id) INTO v_showtime_id, v_manager_id
+  FROM ctx c
+  JOIN showtime s ON s.showtime_id = c.showtime_id
+  JOIN room r ON r.room_id = s.room_id
+  JOIN employee e ON e.cinema_id = r.cinema_id AND e.role = 'manager'
+  GROUP BY s.showtime_id;
+  CALL sp_cancel_showtime(v_showtime_id, v_manager_id, v_count);
+END $$;
+CALL pg_temp.expect_error('SHOWTIME_CANCELLED', $sql$
+  CALL sp_pay_booking(pg_temp.bk('during'), 'card')
 $sql$);
 
 ROLLBACK;

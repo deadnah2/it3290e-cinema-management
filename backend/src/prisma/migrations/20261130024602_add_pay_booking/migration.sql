@@ -21,18 +21,20 @@ BEGIN
   IF NOT FOUND THEN
     RAISE EXCEPTION 'BOOKING_NOT_FOUND: Không có đơn %', p_booking_id;
   END IF;
-  IF v_booking.status <> 'pending' THEN
-    RAISE EXCEPTION 'BOOKING_NOT_PENDING: Đơn đang ở trạng thái %, không thanh toán được', v_booking.status;
-  END IF;
-  IF now() > v_booking.created_at + fn_booking_hold_minutes() * interval '1 minute' THEN
-    RAISE EXCEPTION 'BOOKING_EXPIRED: Đơn đã quá % phút giữ ghế', fn_booking_hold_minutes();
-  END IF;
 
+  -- Kiểm tra suất trước trạng thái đơn: rạp huỷ suất thì khách thấy đúng lý do là suất bị huỷ
   SELECT status INTO v_showtime_status
   FROM showtime
   WHERE showtime_id = v_booking.showtime_id;
   IF v_showtime_status = 'cancelled' THEN
     RAISE EXCEPTION 'SHOWTIME_CANCELLED: Suất chiếu của đơn đã bị huỷ';
+  END IF;
+
+  IF v_booking.status <> 'pending' THEN
+    RAISE EXCEPTION 'BOOKING_NOT_PENDING: Đơn đang ở trạng thái %, không thanh toán được', v_booking.status;
+  END IF;
+  IF now() > v_booking.created_at + fn_booking_hold_minutes() * interval '1 minute' THEN
+    RAISE EXCEPTION 'BOOKING_EXPIRED: Đơn đã quá % phút giữ ghế', fn_booking_hold_minutes();
   END IF;
 
   -- Khóa voucher và khách: hai đơn cùng dùng lượt voucher cuối, hoặc cùng tiêu điểm của một khách, thì phải lần lượt
