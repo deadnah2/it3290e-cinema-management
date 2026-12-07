@@ -30,10 +30,12 @@ BEGIN
     RAISE EXCEPTION 'SHOWTIME_CANCELLED: Suất chiếu của đơn đã bị huỷ';
   END IF;
 
-  IF v_booking.status <> 'pending' THEN
-    RAISE EXCEPTION 'BOOKING_NOT_PENDING: Đơn đang ở trạng thái %, không thanh toán được', v_booking.status;
+  IF v_booking.status = 'paid' THEN
+    RAISE EXCEPTION 'BOOKING_NOT_PENDING: Đơn đã thanh toán rồi';
   END IF;
-  IF now() > v_booking.created_at + fn_booking_hold_minutes() * interval '1 minute' THEN
+  -- Khách không tự huỷ đơn được, nên đơn cancelled ở suất chưa huỷ là do job đã dọn vì quá hạn
+  IF v_booking.status = 'cancelled'
+     OR now() > v_booking.created_at + fn_booking_hold_minutes() * interval '1 minute' THEN
     RAISE EXCEPTION 'BOOKING_EXPIRED: Đơn đã quá % phút giữ ghế', fn_booking_hold_minutes();
   END IF;
 

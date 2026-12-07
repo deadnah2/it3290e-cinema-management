@@ -130,17 +130,28 @@ CALL pg_temp.expect_error('BOOKING_EXPIRED', $sql$
   CALL sp_pay_booking(pg_temp.bk('expired'), 'card')
 $sql$);
 
--- Ca 6, sai: suất của đơn đã bị huỷ
+-- Ca 6, sai: job đã dọn đơn quá hạn ở ca 5 thành cancelled, khách bấm lại vẫn phải thấy lý do là quá hạn
+DO $$
+DECLARE
+  v_count int;
+BEGIN
+  CALL sp_expire_pending_bookings(v_count);
+END $$;
+CALL pg_temp.expect_error('BOOKING_EXPIRED', $sql$
+  CALL sp_pay_booking(pg_temp.bk('expired'), 'card')
+$sql$);
+
+-- Ca 7, sai: suất của đơn đã bị huỷ
 CALL pg_temp.expect_error('SHOWTIME_CANCELLED', $sql$
   CALL sp_pay_booking(pg_temp.bk('cancelled'), 'card')
 $sql$);
 
--- Ca 7, sai: đơn không tồn tại
+-- Ca 8, sai: đơn không tồn tại
 CALL pg_temp.expect_error('BOOKING_NOT_FOUND', $sql$
   CALL sp_pay_booking(999999, 'card')
 $sql$);
 
--- Ca 8, sai: khách đang ở màn hình thanh toán thì quản lý huỷ suất, đơn chờ đã bị chuyển cancelled
+-- Ca 9, sai: khách đang ở màn hình thanh toán thì quản lý huỷ suất, đơn chờ đã bị chuyển cancelled
 -- Khách phải thấy lý do là suất bị huỷ, không phải trạng thái đơn
 DO $$
 DECLARE
