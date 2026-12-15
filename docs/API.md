@@ -1,0 +1,203 @@
+# API cho web
+
+File này đủ để làm web mà không cần đọc code backend. Các API khác chưa làm, file sẽ được cập nhật khi có thêm.
+
+## 1. Quy ước chung
+
+- **Địa chỉ gốc:** `http://localhost:3100/api` trên máy dev (đổi `HOST`, `PORT`, `API_PREFIX` trong `backend/.env`). Thử trực tiếp trên Swagger: `http://localhost:3100/docs`.
+- **JSON dùng camelCase.** Tiền là số nguyên VND.
+- **Ngày giờ trả về dạng ISO UTC**, ví dụ `2026-12-15T09:30:00.000Z`. Cột chỉ có ngày (như `dob`) cũng trả dạng `2003-05-12T00:00:00.000Z`, lấy 10 ký tự đầu là ngày.
+
+**Mọi response có cùng một khung:**
+
+```json
+{ "message": "success", "code": 0, "params": null, "data": { } }
+```
+
+- Thành công: `code = 0`, kết quả nằm trong `data`.
+- Lỗi: `data = null`, `message` là câu báo tiếng Việt, hiện thẳng cho người dùng được.
+
+| HTTP | `code` | Nghĩa |
+|---|---|---|
+| 200, 201 | 0 | Thành công |
+| 400 | 5 | Dữ liệu gửi lên sai |
+| 401 | 2 | Chưa đăng nhập, sai tài khoản, token sai hoặc hết hạn |
+| 403 | 3 | Đã đăng nhập nhưng không đủ quyền |
+| 404 | 4 | Không tìm thấy |
+| 409 | 6 | Trùng hoặc xung đột dữ liệu |
+| 500 | 1 | Lỗi server |
+
+Lỗi 400 do sai dữ liệu gộp lỗi của từng trường trong một câu, cách nhau dấu phẩy, mỗi lỗi dạng `<tên trường>: <lỗi>`:
+
+```
+fullName: fullName should not be empty,email: email must be an email,phone: phone phải gồm đúng 10 chữ số
+```
+
+## 2. Đăng nhập
+
+- Đăng nhập trả về `data.accessToken`. Web lưu token lại, rồi gửi kèm header `Authorization: Bearer <token>` ở mọi API cần đăng nhập.
+- Token hết hạn sau 2 giờ (server cấu hình được). Nhận 401 ở API cần đăng nhập thì đưa người dùng về trang đăng nhập.
+- **Đăng xuất: web tự xoá token.** Backend không có API đăng xuất.
+- Khách và nhân viên đăng nhập bằng 2 API khác nhau.
+- Phần giữa của token đọc được bằng base64 mà không cần gọi API: `{ "sub": 2, "role": "manager", "cinemaId": 1, "iat": ..., "exp": ... }`. `role` là `customer`, `staff`, `manager` hoặc `admin`; `exp` là lúc hết hạn (giây). Muốn lấy thông tin đầy đủ thì gọi `GET /auth/me`.
+
+**Tài khoản có sẵn trong dữ liệu mẫu**, mật khẩu đều là `Cinema@123` (biến `SEED_PASSWORD` của seed):
+
+| Vai trò | Tài khoản |
+|---|---|
+| Khách | `an.nguyen@gmail.com` hoặc SĐT `0912000001` |
+| Admin | `admin@cinemax.vn` |
+| Quản lý rạp Bách Khoa / Cầu Giấy | `manager.bk@cinemax.vn` / `manager.cg@cinemax.vn` |
+| Nhân viên rạp Bách Khoa | `staff1.bk@cinemax.vn`, `staff2.bk@cinemax.vn` |
+
+### `POST /auth/register`: khách đăng ký
+
+Công khai. Đăng ký xong trả token luôn, không cần đăng nhập lại.
+
+| Trường | Kiểu | Bắt buộc | Ràng buộc |
+|---|---|---|---|
+| `fullName` | string | Có | Tối đa 100 ký tự |
+| `email` | string | Có | Đúng dạng email, tối đa 100 ký tự |
+| `phone` | string | Có | Đúng 10 chữ số |
+| `password` | string | Có | Ít nhất 6 ký tự |
+| `dob` | string | Không | Ngày sinh `YYYY-MM-DD` |
+| `gender` | string | Không | `male`, `female` hoặc `other` |
+
+- **201:** `{ "accessToken": "eyJ..." }`
+- **409:** "Email đã được dùng" hoặc "Số điện thoại đã được dùng"
+- **400:** sai dữ liệu
+
+### `POST /auth/login`: khách đăng nhập
+
+Công khai. Body: `{ "emailOrPhone": "0912000001", "password": "Cinema@123" }`. Một ô nhập dùng được cho cả email lẫn SĐT.
+
+- **200:** `{ "accessToken": "eyJ..." }`
+- **401:** "Sai tài khoản hoặc mật khẩu"
+
+### `POST /auth/staff-login`: nhân viên đăng nhập
+
+Công khai. Body: `{ "email": "manager.bk@cinemax.vn", "password": "Cinema@123" }`.
+
+- **200:** `{ "accessToken": "eyJ..." }`
+- **401:** "Sai email hoặc mật khẩu" hoặc "Nhân viên đã nghỉ việc"
+- **400:** email sai dạng
+
+### `GET /auth/me`: người đang đăng nhập
+
+Cần đăng nhập. Dữ liệu trả về khác nhau giữa khách và nhân viên.
+
+Khách:
+```json
+{
+  "role": "customer",
+  "customerId": 1,
+  "fullName": "Nguyễn Văn An",
+  "email": "an.nguyen@gmail.com",
+  "phone": "0912000001",
+  "dob": "2003-05-12T00:00:00.000Z",
+  "gender": "male",
+  "loyaltyPoints": 135
+}
+```
+
+Nhân viên (admin có `"cinema": null`):
+```json
+{
+  "employeeId": 2,
+  "fullName": "Quản lý CinemaX Bách Khoa",
+  "email": "manager.bk@cinemax.vn",
+  "phone": "0910000001",
+  "role": "manager",
+  "cinema": { "cinemaId": 1, "name": "CinemaX Bách Khoa" }
+}
+```
+
+- **401:** "Chưa đăng nhập" (không gửi token) hoặc "Token sai hoặc đã hết hạn"
+
+## 3. Danh mục
+
+Công khai, không cần đăng nhập. `data` là một mảng.
+
+| API | Mỗi phần tử | Ghi chú |
+|---|---|---|
+| `GET /genres` | `{ "genreId": 1, "name": "Hành động" }` | |
+| `GET /seat-types` | `{ "seatTypeId": 2, "name": "VIP", "surcharge": 5000, "isCouple": false }` | `surcharge` cộng thêm vào giá vé. Ghế đôi (`isCouple: true`) phải chọn theo cặp |
+| `GET /ticket-types` | `{ "ticketTypeId": 2, "name": "HSSV", "discount": 15000, "description": "Xuất trình thẻ học sinh, sinh viên khi soát vé" }` | `discount` trừ vào giá vé. `description` có thể `null` |
+| `GET /products` | `{ "productId": 1, "name": "Bắp rang bơ", "category": "food", "price": 45000 }` | Chỉ có món đang bán. `category` là `food`, `drink` hoặc `combo` |
+
+## 4. Rạp
+
+Công khai.
+
+### `GET /cinemas`: danh sách rạp
+
+`data` là mảng:
+```json
+{
+  "cinemaId": 1,
+  "name": "CinemaX Bách Khoa",
+  "address": "1 Đại Cồ Việt, Hai Bà Trưng",
+  "city": "Hà Nội",
+  "hotline": "0243868001"
+}
+```
+
+`hotline` có thể `null`.
+
+### `GET /cinemas/:id`: một rạp
+
+`data` là một rạp, giống một phần tử ở trên.
+
+- **404:** "Không tìm thấy dữ liệu"
+- **400:** `id` không phải số
+
+## 5. Phim
+
+Công khai.
+
+### `GET /movies`: danh sách phim
+
+Tham số trên URL, đều không bắt buộc, gửi nhiều cái thì phim phải thoả hết:
+
+| Tham số | Ý nghĩa |
+|---|---|
+| `genreId` | Số. Phim có thể loại này (phim nhiều thể loại thì chỉ cần một cái khớp) |
+| `status` | `now_showing`: đã khởi chiếu và còn suất chưa chiếu. `coming_soon`: chưa tới ngày khởi chiếu. Không gửi thì lấy mọi phim |
+| `search` | Tìm trong tên phim, không phân biệt hoa thường. Phải gõ đúng dấu: `bầu trời` ra phim, `bau troi` thì không |
+
+Phim khởi chiếu mới nhất đứng đầu. Phim đã khởi chiếu mà hết suất thì không có trong `now_showing` lẫn `coming_soon`, chỉ có khi không gửi `status`.
+
+`data` là mảng, mỗi phần tử giống `GET /movies/:id` bên dưới.
+
+Ví dụ: `GET /movies?genreId=5&status=now_showing` ra một phim, "Bóng Ma Nhà Số 7".
+
+- **400:** `status` sai (`status must be one of the following values: now_showing, coming_soon`), `genreId` không phải số
+
+### `GET /movies/:id`: một phim
+
+```json
+{
+  "movieId": 1,
+  "title": "Biệt Đội Bầu Trời",
+  "description": "Phim hành động, phiêu lưu của đạo diễn James Carter",
+  "durationMin": 128,
+  "releaseDate": "2026-11-05T00:00:00.000Z",
+  "ageRating": "T13",
+  "language": "Tiếng Anh",
+  "director": "James Carter",
+  "posterUrl": null,
+  "trailerUrl": null,
+  "genres": [
+    { "genreId": 1, "name": "Hành động" },
+    { "genreId": 2, "name": "Phiêu lưu" }
+  ]
+}
+```
+
+- `releaseDate` là ngày, lấy 10 ký tự đầu: `2026-11-05`
+- `ageRating`: `P`, `K`, `T13`, `T16`, `T18`
+- `description`, `language`, `director`, `posterUrl`, `trailerUrl` có thể `null`
+- `genres` sắp theo `genreId`, có thể rỗng
+- Phim sắp chiếu hay đã hết suất vẫn xem chi tiết được
+- **404:** "Không tìm thấy dữ liệu"
+- **400:** `id` không phải số

@@ -5,6 +5,9 @@ import appConfig from '@configs/app.config';
 import authConfig from '@configs/auth.config';
 
 import { AuthModule } from '@modules/auth/auth.module';
+import { CatalogModule } from '@modules/catalog/catalog.module';
+import { CinemaModule } from '@modules/cinema/cinema.module';
+import { MovieModule } from '@modules/movie/movie.module';
 
 import { PrismaModule } from '@src/prisma/prisma.module';
 
@@ -13,6 +16,9 @@ import { PrismaModule } from '@src/prisma/prisma.module';
     ConfigModule.forRoot({ isGlobal: true, load: [appConfig, authConfig] }),
     PrismaModule,
     AuthModule,
+    CatalogModule,
+    CinemaModule,
+    MovieModule,
   ],
 })
 export class AppModule {}
