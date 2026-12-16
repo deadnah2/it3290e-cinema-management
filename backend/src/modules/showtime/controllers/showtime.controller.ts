@@ -1,4 +1,11 @@
-import { Controller, Get, Query, UseInterceptors } from '@nestjs/common';
+import {
+  Controller,
+  Get,
+  Param,
+  ParseIntPipe,
+  Query,
+  UseInterceptors,
+} from '@nestjs/common';
 import { ApiOperation, ApiTags } from '@nestjs/swagger';
 
 import { TransformResponseInterceptor } from '@src/interceptors/transform-response.interceptor';
@@ -19,5 +26,11 @@ export class ShowtimeController {
   })
   getListShowtime(@Query() query: GetShowtimesDto) {
     return this.showtimeService.getListShowtime(query);
+  }
+
+  @Get(':id/seats')
+  @ApiOperation({ summary: 'Sơ đồ ghế của suất, kèm trạng thái từng ghế' })
+  getListSeat(@Param('id', ParseIntPipe) id: number) {
+    return this.showtimeService.getListSeat(id);
   }
 }

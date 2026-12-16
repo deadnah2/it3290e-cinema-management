@@ -256,3 +256,33 @@ Ví dụ `GET /showtimes?date=2026-12-17&movieId=1` (rút gọn):
 - `basePrice`: giá gốc của suất, chưa cộng phụ thu loại ghế, chưa trừ giảm giá loại vé
 - `movie.posterUrl` có thể `null`
 - **400:** thiếu `date`, `date` sai dạng hoặc không có thật (`2026-02-30`), `movieId` hay `cinemaId` không phải số
+
+## 7. Sơ đồ ghế
+
+Công khai, không cần đăng nhập. Giữ ghế (luồng đặt vé) mới cần đăng nhập.
+
+### `GET /showtimes/:id/seats`: mọi ghế của phòng chiếu suất này, kèm trạng thái
+
+`data` là mảng ghế, sắp theo hàng rồi theo số ghế. Ví dụ suất 431 (phòng 8 hàng A–H, mỗi hàng 12 ghế):
+```json
+[
+  { "seatId": 333, "seatRow": "A", "seatNumber": 1, "seatType": "Standard", "surcharge": 0, "isCouple": false, "status": "held" },
+  { "seatId": 334, "seatRow": "A", "seatNumber": 2, "seatType": "Standard", "surcharge": 0, "isCouple": false, "status": "held" },
+  { "seatId": 335, "seatRow": "A", "seatNumber": 3, "seatType": "Standard", "surcharge": 0, "isCouple": false, "status": "available" },
+  { "seatId": 417, "seatRow": "H", "seatNumber": 1, "seatType": "Couple", "surcharge": 25000, "isCouple": true, "status": "available" }
+]
+```
+
+| `status` | Ý nghĩa | Chọn được không |
+|---|---|---|
+| `available` | Ghế trống | Được |
+| `held` | Có người đang giữ, chưa thanh toán, còn trong hạn giữ ghế (10 phút) | Không |
+| `sold` | Đã bán | Không |
+| `inactive` | Ghế hỏng, tạm ngưng bán | Không |
+
+- Hết hạn giữ ghế mà chưa thanh toán thì ghế trở lại `available` ngay ở lần gọi sau
+- Sơ đồ chỉ đúng tại lúc gọi; ghế đang trống vẫn có thể bị người khác giữ trước khi mình bấm giữ
+- `surcharge`: phụ thu của loại ghế, cộng vào giá gốc của suất
+- Ghế đôi (`isCouple: true`) phải chọn cả cặp: ghế số lẻ n đi cùng ghế n+1 cùng hàng (H1 với H2, H3 với H4)
+- **404:** "Không tìm thấy dữ liệu" (không có suất này)
+- **400:** `id` không phải số

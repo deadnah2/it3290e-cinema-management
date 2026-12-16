@@ -53,4 +53,34 @@ export class ShowtimeService {
       ORDER BY c.cinema_id
     `;
   }
+
+  async getListSeat(showtimeId: number) {
+    // Không có suất thì findUniqueOrThrow ném lỗi, bộ lọc lỗi trả 404
+    await this.prisma.showtime.findUniqueOrThrow({ where: { showtimeId } });
+
+    // Mọi ghế của phòng chiếu suất này, ghế nào có vé thì nối sang vé và đơn
+    // Đơn chờ thanh toán đã quá hạn giữ ghế thì coi ghế là trống, không chờ job dọn đơn
+    return this.prisma.$queryRaw`
+      SELECT se.seat_id AS "seatId",
+             se.seat_row AS "seatRow",
+             se.seat_number AS "seatNumber",
+             st.name AS "seatType",
+             st.surcharge,
+             st.is_couple AS "isCouple",
+             CASE
+               WHEN b.status = 'paid' THEN 'sold'
+               WHEN b.status = 'pending'
+                AND b.created_at > now() - fn_booking_hold_minutes() * interval '1 minute' THEN 'held'
+               WHEN NOT se.is_active THEN 'inactive'
+               ELSE 'available'
+             END AS status
+      FROM showtime s
+      JOIN seat se        ON se.room_id = s.room_id
+      JOIN seat_type st   ON st.seat_type_id = se.seat_type_id
+      LEFT JOIN ticket t  ON t.showtime_id = s.showtime_id AND t.seat_id = se.seat_id
+      LEFT JOIN booking b ON b.booking_id = t.booking_id
+      WHERE s.showtime_id = ${showtimeId}
+      ORDER BY se.seat_row, se.seat_number
+    `;
+  }
 }
