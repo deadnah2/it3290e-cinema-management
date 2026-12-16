@@ -201,3 +201,58 @@ Ví dụ: `GET /movies?genreId=5&status=now_showing` ra một phim, "Bóng Ma Nh
 - Phim sắp chiếu hay đã hết suất vẫn xem chi tiết được
 - **404:** "Không tìm thấy dữ liệu"
 - **400:** `id` không phải số
+
+## 6. Suất chiếu
+
+Công khai.
+
+### `GET /showtimes`: lịch chiếu trong một ngày, chia theo rạp
+
+| Tham số | Bắt buộc | Ý nghĩa |
+|---|---|---|
+| `date` | có | Ngày chiếu theo giờ Việt Nam, dạng `YYYY-MM-DD` |
+| `movieId` | không | Chỉ lấy suất của phim này |
+| `cinemaId` | không | Chỉ lấy suất của rạp này |
+
+Chỉ có suất chưa huỷ và **chưa bắt đầu**: gọi ngày hôm nay lúc 15:00 thì không còn suất 13:00. Suất thuộc ngày nó bắt đầu, nên suất 23:15 kết thúc lúc 02:00 hôm sau vẫn nằm ở ngày bắt đầu.
+
+`data` là mảng rạp, sắp theo `cinemaId`. Rạp không có suất nào khớp thì không có trong mảng; không có suất nào thì `data` là `[]`. Mỗi rạp kèm `showtimes` sắp theo giờ bắt đầu.
+
+Ví dụ `GET /showtimes?date=2026-12-17&movieId=1` (rút gọn):
+```json
+[
+  {
+    "cinemaId": 1,
+    "name": "CinemaX Bách Khoa",
+    "address": "1 Đại Cồ Việt, Hai Bà Trưng",
+    "showtimes": [
+      {
+        "showtimeId": 426,
+        "startTime": "2026-12-17T06:00:00.000Z",
+        "endTime": "2026-12-17T08:23:00.000Z",
+        "format": "IMAX",
+        "languageVersion": "dubbed",
+        "basePrice": 150000,
+        "roomName": "P3",
+        "movie": { "movieId": 1, "title": "Biệt Đội Bầu Trời", "ageRating": "T13", "posterUrl": null }
+      },
+      { "showtimeId": 423, "startTime": "2026-12-17T09:30:00.000Z", "...": "..." }
+    ]
+  },
+  {
+    "cinemaId": 2,
+    "name": "CinemaX Cầu Giấy",
+    "address": "241 Xuân Thủy, Cầu Giấy",
+    "showtimes": [
+      { "showtimeId": 430, "startTime": "2026-12-17T02:30:00.000Z", "...": "..." }
+    ]
+  }
+]
+```
+
+- `startTime`, `endTime` là giờ UTC: `2026-12-17T06:00:00.000Z` là 13:00 giờ Việt Nam
+- `format`: `2D`, `3D`, `IMAX`
+- `languageVersion`: `subtitle` (phụ đề), `dubbed` (lồng tiếng)
+- `basePrice`: giá gốc của suất, chưa cộng phụ thu loại ghế, chưa trừ giảm giá loại vé
+- `movie.posterUrl` có thể `null`
+- **400:** thiếu `date`, `date` sai dạng hoặc không có thật (`2026-02-30`), `movieId` hay `cinemaId` không phải số

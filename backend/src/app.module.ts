@@ -8,6 +8,7 @@ import { AuthModule } from '@modules/auth/auth.module';
 import { CatalogModule } from '@modules/catalog/catalog.module';
 import { CinemaModule } from '@modules/cinema/cinema.module';
 import { MovieModule } from '@modules/movie/movie.module';
+import { ShowtimeModule } from '@modules/showtime/showtime.module';
 
 import { PrismaModule } from '@src/prisma/prisma.module';
 
@@ -19,6 +20,7 @@ import { PrismaModule } from '@src/prisma/prisma.module';
     CatalogModule,
     CinemaModule,
     MovieModule,
+    ShowtimeModule,
   ],
 })
 export class AppModule {}
