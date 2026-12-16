@@ -13,8 +13,12 @@ Hệ thống quản lý chuỗi rạp chiếu phim: phim và suất chiếu, ph�
 ## Cấu trúc thư mục
 
 ```
-docs/    Thiết kế cơ sở dữ liệu
-tools/   Script vẽ sơ đồ từ schema.dbml
+backend/                 API viết bằng NestJS và Prisma
+  src/modules/           Mỗi nhóm chức năng một module: auth, catalog, cinema, movie, showtime
+  src/prisma/            schema.prisma, migration (gồm function, trigger, view viết tay), dữ liệu mẫu
+  sql/tests/             File thử function, trigger, view, chạy bằng psql
+docs/                    Thiết kế cơ sở dữ liệu, danh sách API
+tools/                   Script vẽ sơ đồ từ schema.dbml
 ```
 
 ## Thiết kế cơ sở dữ liệu
@@ -23,6 +27,10 @@ tools/   Script vẽ sơ đồ từ schema.dbml
 - [docs/schema.dbml](docs/schema.dbml): sơ đồ dạng DBML, xem được trên https://dbdiagram.io
 
 ![Sơ đồ cơ sở dữ liệu](docs/schema.png)
+
+## API
+
+- [docs/API.md](docs/API.md): danh sách API cho người làm web, kèm ví dụ dữ liệu thật
 
 ## Vẽ lại sơ đồ
 
