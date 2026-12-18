@@ -286,3 +286,62 @@ Công khai, không cần đăng nhập. Giữ ghế (luồng đặt vé) mới c
 - Ghế đôi (`isCouple: true`) phải chọn cả cặp: ghế số lẻ n đi cùng ghế n+1 cùng hàng (H1 với H2, H3 với H4)
 - **404:** "Không tìm thấy dữ liệu" (không có suất này)
 - **400:** `id` không phải số
+
+## 8. Đặt vé
+
+Luồng màn hình: sơ đồ ghế và bắp nước → `POST /bookings` (giữ ghế, bắt đầu đếm ngược) → màn thanh toán → trả tiền. Hết hạn giữ ghế mà chưa trả tiền thì đơn tự huỷ, ghế trở lại trống.
+
+### `POST /bookings`: giữ ghế, tạo đơn chờ thanh toán
+
+Chỉ khách đã đăng nhập (`role = customer`). Token nhân viên ra 403.
+
+```json
+{
+  "showtimeId": 431,
+  "seats": [
+    { "seatId": 333, "ticketTypeId": 1 },
+    { "seatId": 334, "ticketTypeId": 2 },
+    { "seatId": 417, "ticketTypeId": 1 },
+    { "seatId": 418, "ticketTypeId": 1 }
+  ],
+  "products": [
+    { "productId": 1, "quantity": 2 }
+  ]
+}
+```
+
+| Trường | Bắt buộc | Ý nghĩa |
+|---|---|---|
+| `showtimeId` | có | Suất chiếu |
+| `seats` | có, ít nhất 1 | Mỗi ghế một loại vé (`GET /ticket-types`): người lớn, HSSV, trẻ em |
+| `products` | không | Bắp nước, `quantity` từ 1 |
+
+Ghế đôi: khách bấm một nửa thì web tự chọn luôn nửa kia (ghế số lẻ n đi cùng n+1 cùng hàng) và gửi cả 2 ghế.
+
+`data` trả về (201, ví dụ thật, rút gọn):
+```json
+{
+  "bookingId": 63,
+  "bookingCode": "HSBR98YL",
+  "status": "pending",
+  "createdAt": "2026-12-16T06:59:54.893Z",
+  "tickets": [
+    { "seatId": 333, "ticketTypeId": 1, "price": 90000 },
+    { "seatId": 334, "ticketTypeId": 2, "price": 75000 },
+    { "seatId": 417, "ticketTypeId": 1, "price": 115000 }
+  ],
+  "bookingProducts": [
+    { "productId": 1, "quantity": 2, "unitPrice": 45000 }
+  ],
+  "subtotal": 590000,
+  "holdExpiresAt": "2026-12-16T07:09:54.893Z"
+}
+```
+
+- `price` của vé = giá gốc của suất + phụ thu loại ghế − giảm theo loại vé
+- `subtotal`: tạm tính, **chưa** trừ voucher và điểm. Số phải trả lấy ở màn thanh toán
+- `holdExpiresAt`: hạn giữ ghế (10 phút từ lúc tạo), dùng cho đồng hồ đếm ngược
+- **401:** chưa đăng nhập. **403:** không phải tài khoản khách
+- **400:** `seats` rỗng, một ghế hoặc một món chọn hai lần, ghế không thuộc phòng của suất, ghế đôi thiếu nửa kia ("Ghế đôi H3 phải chọn cùng ghế H4"), loại vé không có, món không có hoặc đã ngừng bán, `quantity` dưới 1, suất đã bắt đầu hoặc đã huỷ (`SHOWTIME_CLOSED: ...`), ghế hỏng (`SEAT_INACTIVE: ...`)
+- **404:** không có suất
+- **409:** "Ghế vừa có người đặt, vui lòng chọn ghế khác": tải lại sơ đồ ghế cho khách chọn lại

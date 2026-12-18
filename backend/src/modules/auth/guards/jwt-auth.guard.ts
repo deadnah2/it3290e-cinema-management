@@ -4,13 +4,18 @@ import { JwtService } from '@nestjs/jwt';
 
 import { Request } from 'express';
 
-import { CUnauthorizedException } from '@shared/custom-http-exception';
+import {
+  CForbiddenException,
+  CUnauthorizedException,
+} from '@shared/custom-http-exception';
 
 import { IS_PUBLIC_KEY } from '@src/decorators/is-public.decorator';
+import { ROLES_KEY } from '@src/decorators/roles.decorator';
 
 import { IJwtPayload } from '../interfaces/jwt-payload.interface';
 
 // Kiểm token Bearer rồi gắn payload vào request.user, route gắn @IsPublic() thì cho qua
+// Route gắn @Roles() thì role trong token phải nằm trong danh sách
 @Injectable()
 export class JwtAuthGuard implements CanActivate {
   constructor(
@@ -42,6 +47,17 @@ export class JwtAuthGuard implements CanActivate {
       throw new CUnauthorizedException(
         JwtAuthGuard.name,
         'Token sai hoặc đã hết hạn',
+      );
+    }
+
+    const roles = this.reflector.getAllAndOverride<IJwtPayload['role'][]>(
+      ROLES_KEY,
+      [context.getHandler(), context.getClass()],
+    );
+    if (roles && !roles.includes(request.user.role)) {
+      throw new CForbiddenException(
+        JwtAuthGuard.name,
+        'Không có quyền dùng chức năng này',
       );
     }
 

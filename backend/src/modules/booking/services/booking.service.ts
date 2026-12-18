@@ -1,0 +1,179 @@
+import { Injectable } from '@nestjs/common';
+
+import { Prisma } from '@prisma/client';
+import { randomInt } from 'crypto';
+
+import {
+  CBadRequestException,
+  CConflictException,
+} from '@shared/custom-http-exception';
+
+import { PrismaService } from '@src/prisma/prisma.service';
+
+import { CreateBookingDto } from '../dto/create-booking.dto';
+
+// Bỏ các ký tự dễ nhầm 0/O, 1/I, giống mã trong dữ liệu mẫu
+const CODE_CHARS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+const makeCode = (length: number) =>
+  Array.from({ length }, () => CODE_CHARS[randomInt(CODE_CHARS.length)]).join(
+    '',
+  );
+
+@Injectable()
+export class BookingService {
+  constructor(private readonly prisma: PrismaService) {}
+
+  async createBooking(customerId: number, dto: CreateBookingDto) {
+    const products = dto.products ?? [];
+    const seatIds = dto.seats.map((item) => item.seatId);
+    const productIds = products.map((item) => item.productId);
+    if (new Set(seatIds).size !== seatIds.length) {
+      throw new CBadRequestException(
+        BookingService.name,
+        'Một ghế bị chọn hai lần',
+      );
+    }
+    if (new Set(productIds).size !== productIds.length) {
+      throw new CBadRequestException(
+        BookingService.name,
+        'Một món bị chọn hai lần',
+      );
+    }
+
+    // Không có suất thì findUniqueOrThrow ném lỗi, bộ lọc lỗi trả 404
+    const showtime = await this.prisma.showtime.findUniqueOrThrow({
+      where: { showtimeId: dto.showtimeId },
+    });
+
+    // Ghế phải thuộc phòng chiếu của suất, kèm loại ghế để biết phụ thu
+    const seats = await this.prisma.seat.findMany({
+      where: { seatId: { in: seatIds }, roomId: showtime.roomId },
+      include: { seatType: true },
+    });
+    if (seats.length !== seatIds.length) {
+      throw new CBadRequestException(
+        BookingService.name,
+        'Có ghế không thuộc phòng chiếu của suất này',
+      );
+    }
+
+    // Ghế đôi phải chọn cả cặp, ghế số lẻ n đi cùng ghế n + 1 cùng hàng
+    for (const seat of seats.filter((item) => item.seatType.isCouple)) {
+      const partner =
+        seat.seatNumber % 2 === 1 ? seat.seatNumber + 1 : seat.seatNumber - 1;
+      const hasPartner = seats.some(
+        (item) => item.seatRow === seat.seatRow && item.seatNumber === partner,
+      );
+      if (!hasPartner) {
+        throw new CBadRequestException(
+          BookingService.name,
+          `Ghế đôi ${seat.seatRow}${seat.seatNumber} phải chọn cùng ghế ${seat.seatRow}${partner}`,
+        );
+      }
+    }
+
+    const ticketTypes = await this.prisma.ticketType.findMany({
+      where: {
+        ticketTypeId: { in: dto.seats.map((item) => item.ticketTypeId) },
+      },
+    });
+    const activeProducts = await this.prisma.product.findMany({
+      where: { productId: { in: productIds }, isActive: true },
+    });
+    if (activeProducts.length !== productIds.length) {
+      throw new CBadRequestException(
+        BookingService.name,
+        'Có món không tồn tại hoặc đã ngừng bán',
+      );
+    }
+
+    // Giá vé = giá gốc của suất + phụ thu ghế - giảm theo loại vé, không dưới 0
+    const tickets = dto.seats.map((item) => {
+      const seat = seats.find((row) => row.seatId === item.seatId)!;
+      const ticketType = ticketTypes.find(
+        (row) => row.ticketTypeId === item.ticketTypeId,
+      );
+      if (!ticketType) {
+        throw new CBadRequestException(
+          BookingService.name,
+          `Không có loại vé ${item.ticketTypeId}`,
+        );
+      }
+
+      return {
+        ticketCode: makeCode(10),
+        seatId: item.seatId,
+        ticketTypeId: item.ticketTypeId,
+        price: Math.max(
+          showtime.basePrice + seat.seatType.surcharge - ticketType.discount,
+          0,
+        ),
+      };
+    });
+    const bookingProducts = products.map((item) => ({
+      productId: item.productId,
+      quantity: item.quantity,
+      unitPrice: activeProducts.find((row) => row.productId === item.productId)!
+        .price,
+    }));
+
+    try {
+      const booking = await this.prisma.$transaction(async (tx) => {
+        // Dọn đơn chờ quá hạn trước, ghế mà sơ đồ báo trống thì giữ được ngay
+        await tx.$executeRaw`CALL sp_expire_pending_bookings(NULL)`;
+
+        return tx.booking.create({
+          data: {
+            bookingCode: makeCode(8),
+            showtimeId: showtime.showtimeId,
+            customerId,
+            tickets: { createMany: { data: tickets } },
+            bookingProducts: { createMany: { data: bookingProducts } },
+          },
+          select: {
+            bookingId: true,
+            bookingCode: true,
+            status: true,
+            createdAt: true,
+            tickets: {
+              select: { seatId: true, ticketTypeId: true, price: true },
+            },
+            bookingProducts: {
+              select: { productId: true, quantity: true, unitPrice: true },
+            },
+          },
+        });
+      });
+
+      const [{ minutes }] = await this.prisma.$queryRaw<{ minutes: number }[]>`
+        SELECT fn_booking_hold_minutes() AS minutes
+      `;
+      const subtotal =
+        tickets.reduce((sum, item) => sum + item.price, 0) +
+        bookingProducts.reduce(
+          (sum, item) => sum + item.quantity * item.unitPrice,
+          0,
+        );
+
+      return {
+        ...booking,
+        subtotal,
+        holdExpiresAt: new Date(
+          booking.createdAt.getTime() + minutes * 60 * 1000,
+        ),
+      };
+    } catch (error) {
+      // Ghế vừa bị người khác giữ thì UNIQUE (showtime_id, seat_id) báo trùng
+      if (
+        error instanceof Prisma.PrismaClientKnownRequestError &&
+        error.code === 'P2002'
+      ) {
+        throw new CConflictException(
+          BookingService.name,
+          'Ghế vừa có người đặt, vui lòng chọn ghế khác',
+        );
+      }
+      throw error;
+    }
+  }
+}
