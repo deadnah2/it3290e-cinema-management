@@ -46,6 +46,19 @@ const DB_ERROR_REPLY: Record<string, TReply> = {
   P0001: BAD_REQUEST, // RAISE EXCEPTION trong trigger, function
 };
 
+// Mã RAISE báo đơn hoặc suất đã đổi trạng thái, web phải rời màn đang làm nên ra 409
+const RAISE_REPLY: Partial<Record<string, TReply>> = {
+  BOOKING_EXPIRED: CONFLICT,
+  BOOKING_NOT_PENDING: CONFLICT,
+  SHOWTIME_CANCELLED: CONFLICT,
+};
+
+// Câu RAISE có dạng "MÃ_LỖI: câu báo", mã không có trong RAISE_REPLY thì theo SQLSTATE
+const buildDbError = (sqlState: string, message: string): TDbError => ({
+  reply: RAISE_REPLY[message.split(':')[0]] ?? DB_ERROR_REPLY[sqlState],
+  message,
+});
+
 // Lỗi CHECK, RAISE khi gọi qua model không có mã Prisma, SQLSTATE chỉ nằm trong câu báo của engine
 const POSTGRES_ERROR =
   /PostgresError \{ code: "(\w{5})", message: "((?:[^"\\]|\\.)*)"/;
@@ -59,10 +72,7 @@ const readDbError = (
   if (exception instanceof Prisma.PrismaClientUnknownRequestError) {
     const match = POSTGRES_ERROR.exec(exception.message);
     if (!match) return {};
-    return {
-      reply: DB_ERROR_REPLY[match[1]],
-      message: match[2].replace(/\\"/g, '"'),
-    };
+    return buildDbError(match[1], match[2].replace(/\\"/g, '"'));
   }
 
   const meta = exception.meta ?? {};
@@ -81,12 +91,12 @@ const readDbError = (
       return { reply: NOT_FOUND, message: 'Không tìm thấy dữ liệu' };
     // Lỗi từ lệnh SQL thuần, SQLSTATE ở meta.code
     case 'P2010':
-      return {
-        reply: DB_ERROR_REPLY[String(meta.code)],
-        message: String(meta.message)
+      return buildDbError(
+        String(meta.code),
+        String(meta.message)
           .replace(/^ERROR: /, '')
           .split('\n')[0],
-      };
+      );
     default:
       return {};
   }

@@ -345,3 +345,81 @@ Ghế đôi: khách bấm một nửa thì web tự chọn luôn nửa kia (gh�
 - **400:** `seats` rỗng, một ghế hoặc một món chọn hai lần, ghế không thuộc phòng của suất, ghế đôi thiếu nửa kia ("Ghế đôi H3 phải chọn cùng ghế H4"), loại vé không có, món không có hoặc đã ngừng bán, `quantity` dưới 1, suất đã bắt đầu hoặc đã huỷ (`SHOWTIME_CLOSED: ...`), ghế hỏng (`SEAT_INACTIVE: ...`)
 - **404:** không có suất
 - **409:** "Ghế vừa có người đặt, vui lòng chọn ghế khác": tải lại sơ đồ ghế cho khách chọn lại
+
+### `GET /bookings/:id/quote`: báo giá trước khi thanh toán
+
+Chỉ khách, chỉ đơn của chính mình. API này chỉ tính, không lưu gì: web gọi lại mỗi lần khách đổi mã giảm giá hoặc số điểm, rồi hiện số tiền phải trả.
+
+| Tham số (query) | Bắt buộc | Ý nghĩa |
+|---|---|---|
+| `voucherCode` | không | Mã giảm giá, ví dụ `GIAM10` |
+| `points` | không, mặc định 0 | Số điểm muốn dùng, 1 điểm = 1.000đ. Số điểm đang có lấy ở `loyaltyPoints` của `GET /auth/me` |
+
+Ví dụ thật: đơn có vé người lớn 105.000, vé HSSV 90.000, 1 bắp 45.000, áp `GIAM10` và dùng 30 điểm.
+
+`GET /bookings/75/quote?voucherCode=GIAM10&points=30`, `data` trả về (200):
+```json
+{
+  "ticketAmount": 195000,
+  "productAmount": 45000,
+  "voucherId": 1,
+  "discountAmount": 24000,
+  "pointsUsed": 30,
+  "totalAmount": 186000,
+  "pointsEarned": 9
+}
+```
+
+- `ticketAmount`, `productAmount`: tổng tiền vé, tổng tiền bắp nước
+- `voucherId`: mã giảm giá được áp, `null` nếu không dùng mã
+- `discountAmount`: số tiền mã giảm giá trừ đi
+- `totalAmount`: số tiền phải trả = `ticketAmount + productAmount − discountAmount − pointsUsed × 1000`
+- `pointsEarned`: điểm được cộng sau khi thanh toán (5% `totalAmount`, mỗi 1.000đ một điểm, bỏ phần lẻ)
+- **401:** chưa đăng nhập. **403:** không phải tài khoản khách
+- **404:** không có đơn, hoặc đơn của người khác
+- **400:** `points` không phải số nguyên, hoặc một trong các lỗi dưới. Hiện thẳng câu báo cho khách
+  - `VOUCHER_INVALID`: không có mã, hoặc mã hết hạn hay chưa tới ngày dùng
+  - `VOUCHER_MIN_ORDER`: đơn chưa đủ giá trị tối thiểu của mã ("Mã TRU50K chỉ dùng cho đơn từ 200.000đ")
+  - `VOUCHER_USED_UP`: mã hết lượt dùng
+  - `POINTS_INVALID`: số điểm âm
+  - `POINTS_NOT_ENOUGH`: dùng nhiều hơn số điểm đang có ("Khách chỉ có 141 điểm")
+  - `POINTS_EXCEED_TOTAL`: số điểm quy ra tiền vượt số tiền còn lại sau giảm giá ("Đơn này dùng tối đa 105 điểm")
+
+### `POST /bookings/:id/pay`: thanh toán
+
+Chỉ khách, chỉ đơn của chính mình, trong 10 phút giữ ghế. Thẻ và ví là giả lập: server coi như trả thành công ngay và tự sinh mã giao dịch.
+
+```json
+{ "method": "card", "voucherCode": "GIAM10", "points": 30 }
+```
+
+| Trường | Bắt buộc | Ý nghĩa |
+|---|---|---|
+| `method` | có | `card` hoặc `e_wallet` |
+| `voucherCode` | không | Như báo giá |
+| `points` | không, mặc định 0 | Như báo giá |
+
+Gửi đúng mã và số điểm khách vừa xem ở báo giá. Server tính lại bằng đúng công thức báo giá.
+
+`data` trả về (200, ví dụ thật):
+```json
+{
+  "bookingId": 82,
+  "bookingCode": "VW5CE6UR",
+  "status": "paid",
+  "discountAmount": 24000,
+  "pointsUsed": 30,
+  "pointsEarned": 9,
+  "totalAmount": 186000
+}
+```
+
+- Điểm của khách đổi ngay: trừ `pointsUsed`, cộng `pointsEarned` (ví dụ trên: 141 → 120)
+- Đơn 0đ (mã giảm giá hoặc điểm trả hết) vẫn thành `paid`
+- Trả xong thì chuyển sang màn vé của tôi bằng `bookingCode`
+- **401:** chưa đăng nhập. **403:** không phải tài khoản khách. **404:** không có đơn, hoặc đơn của người khác
+- **400:** `method` khác `card`, `e_wallet`, hoặc lỗi mã giảm giá, điểm như báo giá. Khách ở lại màn thanh toán sửa rồi gửi lại
+- **409:** đơn không trả được nữa, web rời màn thanh toán
+  - `BOOKING_EXPIRED`: quá 10 phút giữ ghế, về sơ đồ ghế chọn lại
+  - `BOOKING_NOT_PENDING`: đơn đã thanh toán rồi (ví dụ bấm hai lần), sang màn vé của tôi
+  - `SHOWTIME_CANCELLED`: rạp đã huỷ suất, về danh sách suất chiếu

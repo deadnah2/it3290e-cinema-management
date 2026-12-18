@@ -11,6 +11,8 @@ import {
 import { PrismaService } from '@src/prisma/prisma.service';
 
 import { CreateBookingDto } from '../dto/create-booking.dto';
+import { GetQuoteDto } from '../dto/get-quote.dto';
+import { PayBookingDto } from '../dto/pay-booking.dto';
 
 // Bỏ các ký tự dễ nhầm 0/O, 1/I, giống mã trong dữ liệu mẫu
 const CODE_CHARS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
@@ -175,5 +177,59 @@ export class BookingService {
       }
       throw error;
     }
+  }
+
+  async getQuote(customerId: number, bookingId: number, query: GetQuoteDto) {
+    await this.prisma.booking.findFirstOrThrow({
+      where: { bookingId, customerId },
+    });
+
+    // fn_quote_booking chỉ tính, không ghi gì; sai mã hay sai điểm thì RAISE, bộ lọc lỗi trả 400
+    const [quote] = await this.prisma.$queryRaw<unknown[]>`
+      SELECT ticket_amount AS "ticketAmount",
+             product_amount AS "productAmount",
+             voucher_id AS "voucherId",
+             discount_amount AS "discountAmount",
+             points_used AS "pointsUsed",
+             total_amount AS "totalAmount",
+             points_earned AS "pointsEarned"
+      FROM fn_quote_booking(
+        ${bookingId}::int,
+        ${query.voucherCode ?? null}::varchar,
+        ${query.points ?? 0}::int
+      )
+    `;
+
+    return quote;
+  }
+
+  async payBooking(customerId: number, bookingId: number, dto: PayBookingDto) {
+    await this.prisma.booking.findFirstOrThrow({
+      where: { bookingId, customerId },
+    });
+
+    // Thanh toán online là giả lập, mã giao dịch do server sinh giống dữ liệu mẫu
+    await this.prisma.$executeRaw`
+      CALL sp_pay_booking(
+        ${bookingId}::int,
+        ${dto.method}::payment_method,
+        ${dto.voucherCode ?? null}::varchar,
+        ${dto.points ?? 0}::int,
+        ${`TX${makeCode(12)}`}::varchar
+      )
+    `;
+
+    return this.prisma.booking.findUniqueOrThrow({
+      where: { bookingId },
+      select: {
+        bookingId: true,
+        bookingCode: true,
+        status: true,
+        discountAmount: true,
+        pointsUsed: true,
+        pointsEarned: true,
+        totalAmount: true,
+      },
+    });
   }
 }
