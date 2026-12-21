@@ -170,8 +170,9 @@ input::placeholder { color: #baa4a6; }
 .total strong { color: var(--accent); font-size: 1.28rem; }
 .product { border-bottom: 1px solid var(--line); padding-block: 9px; }
 .product:last-child { border: 0; }
+.product strong { white-space: normal; overflow-wrap: anywhere; }
 .product small { display: block; }
-.quantity { display: flex; align-items: center; gap: 6px; }
+.quantity { display: flex; flex: none; align-items: center; gap: 6px; }
 .quantity button { display: grid; place-items: center; min-width: 44px; min-height: 44px; border: 1px solid var(--line); border-radius: 8px; }
 .quantity button:disabled { opacity: .4; }
 .quantity output { min-width: 2ch; text-align: center; }

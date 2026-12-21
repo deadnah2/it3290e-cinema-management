@@ -44,8 +44,7 @@ function CustomerLayout() {
         <Link className="button secondary account-link" to={customer ? '/account' : '/login'}><UserRound size={17} /> {customer ? 'Account' : 'Sign in'}</Link>
       </div>
     </header>
-    <ResumeHold />
-    <main id="main"><Outlet /></main>
+    <main id="main" tabIndex={-1}><ResumeHold /><Outlet /></main>
     <footer className="site-footer"><div className="container-xl footer-inner"><Brand /><div><Link to="/cinemas">Cinemas</Link><Link to="/staff/login">Staff</Link><Link to="/kiosk">Ticket kiosk</Link><a href="/posters/credits.html">Poster credits</a></div></div></footer>
   </>;
 }
@@ -63,8 +62,7 @@ function StaffLayout() {
       </nav>}
       <Link className="button secondary account-link" to="/staff/account"><UserRound size={17} /> {cinema ? venueName(cinema.name) : 'Account'}</Link>
     </div></header>
-    <ResumeHold />
-    <main><Outlet /></main>
+    <main><ResumeHold /><Outlet /></main>
   </>;
 }
 
@@ -110,7 +108,7 @@ function App() {
           </Route>
           <Route path="*" element={<Missing />} />
         </Route>
-        <Route path="staff/login" element={<SignIn staff />} />
+        <Route path="staff/login" element={<main><SignIn staff /></main>} />
         <Route element={<Guard area="employee" />}>
           <Route path="staff" element={<StaffLayout />}>
             <Route index element={<StaffLanding />} />

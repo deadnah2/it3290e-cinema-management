@@ -199,9 +199,9 @@ function OrderBuilder({ show, seats: initialSeats, venue, ticketTypes, seatTypes
                 const disabled = !pair.length || pair.some(item => item.status !== 'available') || busy || !ticketTypes.length;
                 const unavailablePair = seat.isCouple && disabled && !busy && seat.status === 'available';
                 return <button type="button" key={column} disabled={disabled} aria-pressed={chosen}
-                  aria-label={seatLabel(seat) + ', ' + seat.seatType + ', ' + (unavailablePair ? 'Pair unavailable' : seatStatus[seat.status]) + ', ' + money(show.basePrice + seat.surcharge)}
+                  aria-label={'Seat ' + column + ', row ' + row + ', ' + seat.seatType + ', ' + (unavailablePair ? 'Pair unavailable' : seatStatus[seat.status]) + ', ' + money(show.basePrice + seat.surcharge)}
                   className={'seat seat-' + seat.status + (seat.isCouple ? ' couple' : seat.surcharge ? ' vip' : '')}
-                  onClick={() => toggle(seat)}>{seat.status === 'available' && !unavailablePair ? column : '×'}</button>;
+                  onClick={() => toggle(seat)}>{seat.status === 'available' && !unavailablePair ? column : <span aria-hidden="true">×</span>}</button>;
               })}
             </div>)}
           </div></div>
@@ -223,9 +223,9 @@ function OrderBuilder({ show, seats: initialSeats, venue, ticketTypes, seatTypes
           {products.map(product => <div className="line product" key={product.productId}>
             <div><strong>{catalogLabel(product.name)}</strong><small>{money(product.price)}</small></div>
             <div className="quantity">
-              <button type="button" aria-label={'Remove ' + product.name} disabled={busy || !draft.products[product.productId]} onClick={() => setDraft(old => ({ ...old, products: { ...old.products, [product.productId]: Math.max(0, (old.products[product.productId] ?? 0) - 1) } }))}><Minus size={17} /></button>
-              <output aria-label={'Quantity of ' + product.name}>{draft.products[product.productId] ?? 0}</output>
-              <button type="button" aria-label={'Add ' + product.name} disabled={busy} onClick={() => setDraft(old => ({ ...old, products: { ...old.products, [product.productId]: (old.products[product.productId] ?? 0) + 1 } }))}><Plus size={17} /></button>
+              <button type="button" aria-label={'Remove ' + catalogLabel(product.name)} disabled={busy || !draft.products[product.productId]} onClick={() => setDraft(old => ({ ...old, products: { ...old.products, [product.productId]: Math.max(0, (old.products[product.productId] ?? 0) - 1) } }))}><Minus size={17} /></button>
+              <output aria-label={'Quantity of ' + catalogLabel(product.name)}>{draft.products[product.productId] ?? 0}</output>
+              <button type="button" aria-label={'Add ' + catalogLabel(product.name)} disabled={busy} onClick={() => setDraft(old => ({ ...old, products: { ...old.products, [product.productId]: (old.products[product.productId] ?? 0) + 1 } }))}><Plus size={17} /></button>
             </div>
           </div>)}
         </div>}

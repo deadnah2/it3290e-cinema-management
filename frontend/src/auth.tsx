@@ -105,13 +105,14 @@ export function useAuth() {
 export function Guard({ area }: { area: 'customer' | 'employee' | 'counter' }) {
   const { user, loading, error, refresh } = useAuth();
   const location = useLocation();
-  if (loading) return <main className="container-xl section"><Status /></main>;
-  if (!user && error) return <main className="container-xl section"><div className="state state-error"><p role="alert">{error}</p><button className="button secondary" onClick={() => void refresh()}>Try again</button></div></main>;
+  const GuardContent = area === 'employee' ? 'main' : 'section';
+  if (loading) return <GuardContent className="container-xl section"><Status /></GuardContent>;
+  if (!user && error) return <GuardContent className="container-xl section"><div className="state state-error"><p role="alert">{error}</p><button className="button secondary" onClick={() => void refresh()}>Try again</button></div></GuardContent>;
   if (!user) return <Navigate replace to={(area === 'customer' ? '/login' : '/staff/login') + query({ next: location.pathname + location.search })} />;
   const allowed = area === 'customer' ? user.role === 'customer' : area === 'employee' ? user.role !== 'customer' : user.role === 'staff' || user.role === 'manager';
   if (allowed) return <Outlet />;
-  return <main className="container-xl section"><PageHeading title="You don't have access to this page" />
-    <Link className="button secondary" to={user.role === 'customer' ? '/movies' : '/staff/account'}>Back to your workspace</Link></main>;
+  return <GuardContent className="container-xl section"><PageHeading title="You don't have access to this page" />
+    <Link className="button secondary" to={user.role === 'customer' ? '/movies' : '/staff/account'}>Back to your workspace</Link></GuardContent>;
 }
 
 function safeDestination(value: string | null, profile: User) {
