@@ -423,3 +423,104 @@ Gửi đúng mã và số điểm khách vừa xem ở báo giá. Server tính l
   - `BOOKING_EXPIRED`: quá 10 phút giữ ghế, về sơ đồ ghế chọn lại
   - `BOOKING_NOT_PENDING`: đơn đã thanh toán rồi (ví dụ bấm hai lần), sang màn vé của tôi
   - `SHOWTIME_CANCELLED`: rạp đã huỷ suất, về danh sách suất chiếu
+
+## 9. Vé của tôi
+
+Chỉ khách đã đăng nhập (`role = customer`). Token nhân viên ra 403.
+
+### `GET /me/bookings`: danh sách đơn đã trả
+
+Chỉ có đơn đã thanh toán, kể cả đơn đã trả rồi bị rạp huỷ suất (`cancelled`, đã hoàn tiền). Không có đơn đang chờ thanh toán và đơn hết hạn chưa trả. Đơn mới tạo đứng đầu.
+
+`data` trả về (200, ví dụ thật, rút gọn còn 2 đơn):
+```json
+[
+  {
+    "bookingCode": "BZK5PCT9",
+    "status": "paid",
+    "createdAt": "2026-12-15T01:04:00.000Z",
+    "totalAmount": 370000,
+    "startTime": "2026-12-15T13:00:00.000Z",
+    "title": "Bóng Ma Nhà Số 7",
+    "posterUrl": null,
+    "cinemaName": "CinemaX Cầu Giấy",
+    "roomName": "P2",
+    "ticketCount": 4
+  },
+  {
+    "bookingCode": "RQZM369V",
+    "status": "cancelled",
+    "createdAt": "2026-12-07T20:45:00.000Z",
+    "totalAmount": 170000,
+    "startTime": "2026-12-10T13:00:00.000Z",
+    "title": "Thám Tử Mèo Mun",
+    "posterUrl": null,
+    "cinemaName": "CinemaX Bách Khoa",
+    "roomName": "P1",
+    "ticketCount": 2
+  }
+]
+```
+
+- `status`: `paid` là đã thanh toán, `cancelled` là rạp đã huỷ suất và đã hoàn tiền
+- `startTime`: giờ chiếu. `ticketCount`: số ghế
+
+### `GET /me/bookings/:bookingCode`: chi tiết một đơn
+
+Màn vé có QR. Sau khi thanh toán, web mở màn này bằng `bookingCode` mà `POST /bookings/:id/pay` trả về.
+
+`data` trả về (200, ví dụ thật):
+```json
+{
+  "bookingCode": "CFT4KK94",
+  "status": "paid",
+  "createdAt": "2026-12-08T03:44:00.000Z",
+  "discountAmount": 50000,
+  "pointsUsed": 0,
+  "pointsEarned": 8,
+  "totalAmount": 165000,
+  "voucher": { "code": "TRU50K" },
+  "showtime": {
+    "startTime": "2026-12-10T09:30:00.000Z",
+    "endTime": "2026-12-10T11:23:00.000Z",
+    "movie": { "title": "Bóng Ma Nhà Số 7", "posterUrl": null, "ageRating": "T18" },
+    "room": {
+      "name": "P1",
+      "cinema": { "name": "CinemaX Bách Khoa", "address": "1 Đại Cồ Việt, Hai Bà Trưng" }
+    }
+  },
+  "tickets": [
+    {
+      "ticketCode": "9MFZ6Q5G95",
+      "price": 100000,
+      "checkedInAt": "2026-12-10T09:27:00.000Z",
+      "seat": { "seatRow": "H", "seatNumber": 11 },
+      "ticketType": { "name": "HSSV" }
+    },
+    {
+      "ticketCode": "4UFFNZMVD2",
+      "price": 115000,
+      "checkedInAt": "2026-12-10T09:19:00.000Z",
+      "seat": { "seatRow": "H", "seatNumber": 12 },
+      "ticketType": { "name": "Người lớn" }
+    }
+  ],
+  "bookingProducts": [],
+  "payments": [
+    {
+      "amount": 165000,
+      "method": "e_wallet",
+      "status": "success",
+      "paidAt": "2026-12-08T03:46:00.000Z",
+      "refundedAt": null
+    }
+  ]
+}
+```
+
+- **Mỗi vé một QR, vẽ từ `ticketCode`.** Nhân viên quét mã này khi soát vé
+- `checkedInAt` khác `null`: vé đã vào cửa, hiện "Đã sử dụng"
+- `voucher`: `null` nếu không dùng mã giảm giá. `bookingProducts`: `[]` nếu không mua bắp nước
+- `payments`: đơn 0đ (mã giảm giá hoặc điểm trả hết) không có giao dịch nên là `[]`. Đơn bị huỷ suất có `status: "refunded"` và `refundedAt`
+- **Đơn `cancelled`:** `pointsUsed`, `pointsEarned` giữ con số lúc thanh toán, nhưng lúc huỷ suất hệ thống đã trả lại điểm đã dùng và thu lại điểm đã cộng. Đừng hiện "được cộng N điểm" cho đơn này
+- **404:** không có đơn, hoặc đơn của người khác

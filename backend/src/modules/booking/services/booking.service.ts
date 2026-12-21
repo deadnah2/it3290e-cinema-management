@@ -232,4 +232,90 @@ export class BookingService {
       },
     });
   }
+
+  async getListMyBooking(customerId: number) {
+    // JOIN ticket nên đơn hết hạn chưa trả (job đã xoá vé) tự rơi ra
+    return this.prisma.$queryRaw`
+      SELECT b.booking_code AS "bookingCode",
+             b.status,
+             b.created_at AS "createdAt",
+             b.total_amount AS "totalAmount",
+             s.start_time AS "startTime",
+             m.title,
+             m.poster_url AS "posterUrl",
+             c.name AS "cinemaName",
+             r.name AS "roomName",
+             count(*)::int AS "ticketCount"
+      FROM booking b
+      JOIN showtime s ON s.showtime_id = b.showtime_id
+      JOIN movie m ON m.movie_id = s.movie_id
+      JOIN room r ON r.room_id = s.room_id
+      JOIN cinema c ON c.cinema_id = r.cinema_id
+      JOIN ticket t ON t.booking_id = b.booking_id
+      WHERE b.customer_id = ${customerId}
+        AND b.status IN ('paid', 'cancelled')
+      GROUP BY b.booking_id, s.showtime_id, m.movie_id, r.room_id, c.cinema_id
+      ORDER BY b.created_at DESC
+    `;
+  }
+
+  async getMyBooking(customerId: number, bookingCode: string) {
+    return this.prisma.booking.findFirstOrThrow({
+      where: { bookingCode, customerId },
+      select: {
+        bookingCode: true,
+        status: true,
+        createdAt: true,
+        discountAmount: true,
+        pointsUsed: true,
+        pointsEarned: true,
+        totalAmount: true,
+        voucher: { select: { code: true } },
+        showtime: {
+          select: {
+            startTime: true,
+            endTime: true,
+            movie: {
+              select: { title: true, posterUrl: true, ageRating: true },
+            },
+            room: {
+              select: {
+                name: true,
+                cinema: { select: { name: true, address: true } },
+              },
+            },
+          },
+        },
+        tickets: {
+          select: {
+            ticketCode: true,
+            price: true,
+            checkedInAt: true,
+            seat: { select: { seatRow: true, seatNumber: true } },
+            ticketType: { select: { name: true } },
+          },
+          orderBy: [
+            { seat: { seatRow: 'asc' } },
+            { seat: { seatNumber: 'asc' } },
+          ],
+        },
+        bookingProducts: {
+          select: {
+            quantity: true,
+            unitPrice: true,
+            product: { select: { name: true } },
+          },
+        },
+        payments: {
+          select: {
+            amount: true,
+            method: true,
+            status: true,
+            paidAt: true,
+            refundedAt: true,
+          },
+        },
+      },
+    });
+  }
 }

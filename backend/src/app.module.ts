@@ -1,5 +1,6 @@
 import { Module } from '@nestjs/common';
 import { ConfigModule } from '@nestjs/config';
+import { ScheduleModule } from '@nestjs/schedule';
 
 import appConfig from '@configs/app.config';
 import authConfig from '@configs/auth.config';
@@ -16,6 +17,7 @@ import { PrismaModule } from '@src/prisma/prisma.module';
 @Module({
   imports: [
     ConfigModule.forRoot({ isGlobal: true, load: [appConfig, authConfig] }),
+    ScheduleModule.forRoot(),
     PrismaModule,
     AuthModule,
     CatalogModule,
