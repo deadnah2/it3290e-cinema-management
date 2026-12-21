@@ -25,7 +25,7 @@ export function useLoad<T>(key: string, load: (signal: AbortSignal) => Promise<T
 export function Status({ error, retry, children }: { error?: unknown; retry?: () => void; children?: ReactNode }) {
   return <div className={error ? 'state state-error' : 'state'} role={error ? 'alert' : 'status'}>
     <p>{error ? errorText(error) : children ?? 'Loading…'}</p>
-    {retry && <button className="button secondary" onClick={retry}><RotateCcw size={15} /> Try again</button>}
+    {retry && <button type="button" className="button secondary" onClick={retry}><RotateCcw size={15} aria-hidden="true" /> Try again</button>}
   </div>;
 }
 
@@ -33,10 +33,10 @@ export function Brand({ to = '/movies' }: { to?: string }) {
   return <Link className="brand" to={to} aria-label="Afterglow Cinema"><Ticket aria-hidden size={25} /><span>AFTER<span className="brand-x">GLOW</span></span></Link>;
 }
 
-export function Poster({ title, src }: { title: string; src: string | null }) {
+export function Poster({ title, src, decorative = false, eager = false }: { title: string; src: string | null; decorative?: boolean; eager?: boolean }) {
   const [failed, setFailed] = useState<string>();
   const variant = Array.from(title).reduce((sum, letter) => sum + letter.codePointAt(0)!, 0) % 5;
-  if (src && src !== failed) return <img className="poster" src={src} alt={title} onError={() => setFailed(src)} loading="lazy" />;
+  if (src && src !== failed) return <img className="poster" src={src} alt={decorative ? '' : title} onError={() => setFailed(src)} loading={eager ? 'eager' : 'lazy'} />;
   return <div className={'poster poster-fallback poster-' + variant} aria-hidden="true"><Film size={24} /><span>{title}</span></div>;
 }
 

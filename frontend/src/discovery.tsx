@@ -1,4 +1,5 @@
-import { Film, ArrowRight, CalendarDays, Clock3, MapPin, Phone, Search } from 'lucide-react';
+import { ArrowRight, CalendarDays, Clock3, MapPin, Phone, Play, Search, X } from 'lucide-react';
+import { useRef } from 'react';
 import { Link, useParams, useSearchParams } from 'react-router-dom';
 import { request, query, type Cinema, type Genre, type Movie, type Schedule, type Showtime } from './api';
 import { catalogLabel, venueName, clock, dateOnly, language, money, today } from './format';
@@ -6,6 +7,7 @@ import { PageHeading, Poster, Status, useLoad } from './ui';
 
 export function Movies() {
   const [params, setParams] = useSearchParams();
+  const searchInput = useRef<HTMLInputElement>(null);
   const status = params.get('status') === 'coming_soon' ? 'coming_soon' : 'now_showing';
   const search = params.get('search') ?? '';
   const genreId = params.get('genreId') ?? '';
@@ -21,32 +23,43 @@ export function Movies() {
     <section className="hero">
       <div className="hero-body container-xl">
         <h1>Meet me<br /><em>at the movies.</em></h1>
-        <p>Find a film, pick a showtime and book your seats.</p>
-        <a className="button primary" href="#movies">See what’s on <ArrowRight size={19} /></a>
+        <p>Find your next film and pick your seats.</p>
+        <a className="button primary" href="#movies">Browse movies <ArrowRight size={18} aria-hidden="true" /></a>
       </div>
     </section>
-    <section className="container-xl section" id="movies">
-      <div className="section-top">
+    <section className="container-xl section" id="movies" tabIndex={-1}>
+      <div className="movie-heading">
         <h2>Movies</h2>
-        <div className="segmented" aria-label="Movie status">
+      </div>
+      <div className="movie-toolbar">
+        <div className="segmented" role="group" aria-label="Movie status">
           <button aria-pressed={status === 'now_showing'} onClick={() => update('status', 'now_showing')}>Now showing</button>
           <button aria-pressed={status === 'coming_soon'} onClick={() => update('status', 'coming_soon')}>Coming soon</button>
         </div>
-      </div>
-      <div className="filters">
-        <label className="search-field"><Search size={18} /><input aria-label="Search movies" placeholder="Search movies" value={search} onChange={event => update('search', event.target.value, true)} /></label>
-        <select aria-label="Genre" value={genreId} onChange={event => update('genreId', event.target.value)}>
-          <option value="">All genres</option>
-          {genres.data?.map(genre => <option key={genre.genreId} value={genre.genreId}>{catalogLabel(genre.name)}</option>)}
-        </select>
+        <div className="filters" role="search" aria-label="Movies">
+          <div className="search-field">
+            <Search size={18} aria-hidden="true" />
+            <input ref={searchInput} type="search" aria-label="Search movies" placeholder="Search movies" value={search} onChange={event => update('search', event.target.value, true)} />
+            {search && <button className="search-clear" type="button" aria-label="Clear movie search" onClick={() => {
+              searchInput.current?.focus();
+              update('search', '', true);
+            }}><X size={16} aria-hidden="true" /></button>}
+          </div>
+          <select aria-label="Genre" value={genreId} onChange={event => update('genreId', event.target.value)}>
+            <option value="">All genres</option>
+            {genres.data?.map(genre => <option key={genre.genreId} value={genre.genreId}>{catalogLabel(genre.name)}</option>)}
+          </select>
+        </div>
       </div>
       {genres.error != null && <Status error={genres.error} retry={genres.retry} />}
       {movies.error != null ? <Status error={movies.error} retry={movies.retry} /> : !movies.data ? <Status /> :
         movies.data.length ? <div className="movie-grid">{movies.data.map(movie =>
           <Link className="movie-card" key={movie.movieId} to={'/movies/' + movie.movieId}>
-            <div className="poster-wrap"><Poster title={movie.title} src={movie.posterUrl} /><span className="rating">{movie.ageRating}</span></div>
-            <div className="movie-card-body"><h3>{movie.title}</h3><ArrowRight size={17} /></div>
-            <p>{movie.genres.map(g => catalogLabel(g.name)).join(' · ')}{movie.genres.length ? ' · ' : ''}{movie.durationMin} min</p>
+            <div className="poster-wrap"><Poster title={movie.title} src={movie.posterUrl} decorative /><span className="rating">{movie.ageRating}</span></div>
+            <div className="movie-card-body">
+              <div><h3>{movie.title}</h3><p>{movie.genres.map(g => catalogLabel(g.name)).join(' · ')}{movie.genres.length ? ' · ' : ''}{movie.durationMin} min</p></div>
+              <span className="movie-arrow"><ArrowRight size={17} aria-hidden="true" /></span>
+            </div>
           </Link>)}</div> :
           <div className="state"><p>{search || genreId ? 'No movies match your filters.' : 'There are no films in this list yet.'}</p>
             {(search || genreId) && <button className="button secondary" onClick={() => setParams({ status })}>Clear filters</button>}</div>}
@@ -75,16 +88,17 @@ export function MovieDetail() {
   return <section className="container-xl section">
     <Link className="text-link" to="/movies">← Back to movies</Link>
     <div className="film-detail">
-      <Poster title={film.title} src={film.posterUrl} />
-      <div>
-        <div className="meta"><span className="pill">{film.ageRating}</span><span><Clock3 size={16} /> {film.durationMin} min</span>{film.genres.map(genre => <span key={genre.genreId}>{catalogLabel(genre.name)}</span>)}</div>
-        <PageHeading title={film.title} detail={film.description} />
+      <Poster title={film.title} src={film.posterUrl} decorative eager />
+      <div className="film-copy">
+        <PageHeading title={film.title} />
+        <div className="meta"><span className="pill">{film.ageRating}</span><span><Clock3 size={16} aria-hidden="true" /> {film.durationMin} min</span>{film.genres.map(genre => <span key={genre.genreId}>{catalogLabel(genre.name)}</span>)}</div>
+        {film.description && <p className="film-synopsis">{film.description}</p>}
         <dl className="details">
           {film.director && <><dt>Director</dt><dd>{film.director}</dd></>}
           {film.language && <><dt>Language</dt><dd>{catalogLabel(film.language)}</dd></>}
           <dt>Opens at Afterglow</dt><dd>{dateOnly(film.releaseDate)}</dd>
         </dl>
-        <div className="actions"><a className="button primary" href="#lich-chieu">Find a showtime <ArrowRight size={18} /></a>{trailer && <a className="button secondary" href={trailer} target="_blank" rel="noreferrer"><Film size={17} /> Trailer</a>}</div>
+        <div className="actions"><a className="button primary" href="#lich-chieu">Find a showtime <ArrowRight size={18} aria-hidden="true" /></a>{trailer && <a className="button secondary" href={trailer} target="_blank" rel="noreferrer"><Play size={17} aria-hidden="true" /> Watch trailer</a>}</div>
       </div>
     </div>
     <SchedulePicker movieId={film.movieId} />
@@ -134,12 +148,13 @@ export function SchedulePicker({ movieId, cinemaId, staff = false }: { movieId?:
   }
   function showLinks(shows: Showtime[], venueId: number) {
     return <div className="showtimes">{shows.map(show => <Link key={show.showtimeId} className="showtime" to={(staff ? '/staff/sales/' : '/book/') + show.showtimeId + query({ date, cinemaId: venueId, movieId })}>
-      <strong>{clock(show.startTime)}</strong><span>{show.format} · {language(show.languageVersion)}</span><span>{show.roomName} · {money(show.basePrice)}</span>
+      <span className="showtime-top"><strong>{clock(show.startTime)}</strong><ArrowRight size={16} aria-hidden="true" /></span>
+      <span>{show.format} · {language(show.languageVersion)}</span><span>{show.roomName} · {money(show.basePrice)}</span>
     </Link>)}</div>;
   }
-  return <div className="schedule" id="lich-chieu">
-    <div className="section-top"><h2>Showtimes</h2><label className="date-field"><CalendarDays size={17} /><input type="date" min={today()} aria-label="Screening date" value={date} onChange={e => setDate(e.target.value)} /></label></div>
-    <div className="day-strip" aria-label="Screening date">
+  return <div className="schedule" id="lich-chieu" tabIndex={-1}>
+    <div className="section-top"><h2>Showtimes</h2><label className="date-field"><CalendarDays size={17} aria-hidden="true" /><input type="date" min={today()} aria-label="Screening date" value={date} onChange={e => setDate(e.target.value)} /></label></div>
+    <div className="day-strip" role="group" aria-label="Upcoming dates">
       {dates.map((day, index) => <button key={day} type="button" aria-pressed={day === date} onClick={() => setDate(day)}>
         <span>{index === 0 ? 'Today' : new Intl.DateTimeFormat('en-GB', { weekday: 'short', timeZone: 'Asia/Ho_Chi_Minh' }).format(new Date(day + 'T12:00:00+07:00'))}</span>
         <strong>{dateOnly(day).slice(0, 5)}</strong>

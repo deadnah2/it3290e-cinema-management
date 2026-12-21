@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { Link, useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom';
-import { Armchair, ArrowRight, Clock3, Minus, Plus, ShoppingBag } from 'lucide-react';
+import { Armchair, ArrowRight, Banknote, Check, ChevronRight, Clock3, CreditCard, Minus, Plus, ShoppingBag, Wallet } from 'lucide-react';
 import { ApiError, errorText, query, request, type Hold, type PaymentMethod, type Product, type Quote, type Schedule, type Seat, type SeatType, type Showtime, type TicketType } from './api';
 import { draftKey, ownerOf, pendingKey, useAuth } from './auth';
 import { catalogLabel, venueName, money, paymentNames, screeningTime } from './format';
@@ -22,6 +22,15 @@ function readStored<T>(key: string): T | null {
 export function pendingReservation() { return readStored<Reservation>(pendingKey); }
 const seatLabel = (seat: Seat) => seat.seatRow + seat.seatNumber;
 const seatStatus = { available: 'Available', held: 'Held', sold: 'Sold', inactive: 'Out of service' };
+const paymentIcons = { cash: Banknote, card: CreditCard, e_wallet: Wallet };
+
+function BookingProgress({ step, staff }: { step: 'Seats' | 'Payment'; staff: boolean }) {
+  return <ol className="booking-progress" aria-label="Booking progress">
+    <li aria-current={step === 'Seats' ? 'step' : undefined}>{step === 'Payment' && <Check size={15} aria-hidden="true" />} Seats</li>
+    <li aria-current={step === 'Payment' ? 'step' : undefined}><ChevronRight size={14} aria-hidden="true" /> Payment</li>
+    <li><ChevronRight size={14} aria-hidden="true" /> {staff ? 'Pickup' : 'Tickets'}</li>
+  </ol>;
+}
 
 function seatPair(seat: Seat, seats: Seat[]) {
   if (!seat.isCouple) return [seat];
@@ -183,13 +192,15 @@ function OrderBuilder({ show, seats: initialSeats, venue, ticketTypes, seatTypes
   }
 
   return <>
+    <BookingProgress step="Seats" staff={staff} />
     <PageHeading title={show.movie.title} detail={venueName(venue.name) + ' · ' + show.roomName + ' · ' + screeningTime(show.startTime)} />
     <form className="booking-layout" onSubmit={hold}>
       <div className="stack">
         <div className="panel">
           <h2><Armchair size={21} /> Choose seats</h2>
-          <div className="seat-scroll"><div className="seat-map">
-            <div className="screen">SCREEN</div>
+          <p className="seat-map-hint" id="seat-map-hint">Scroll across the seat map if needed.</p>
+          <div className="screen">Screen</div>
+          <div className="seat-scroll" role="region" aria-label="Seat map" aria-describedby="seat-map-hint" tabIndex={0}><div className="seat-map">
             {rows.map(row => <div className="seat-row" key={row}><span className="row-label">{row}</span>
               {columns.map(column => {
                 const seat = seats.find(item => item.seatRow === row && item.seatNumber === column);
@@ -233,7 +244,11 @@ function OrderBuilder({ show, seats: initialSeats, venue, ticketTypes, seatTypes
       <aside className="panel summary stack">
         <h2>Order summary</h2>
         <p>{show.format} · {show.movie.ageRating} · {show.roomName}</p>
-        <p>{selected.length ? 'Seats ' + selected.map(seatLabel).join(', ') : 'No seats selected'}</p>
+        <div className="seat-selection" role="status" aria-atomic="true">
+          {selected.length ? <><span>{selected.length === 1 ? 'Selected seat' : 'Selected seats'}</span>
+            <ul>{selected.map(seat => <li key={seat.seatId}>{seatLabel(seat)}</li>)}</ul></>
+            : <span>Choose an available seat to start.</span>}
+        </div>
         {chosenProducts.map(item => <div className="line" key={item.productId}><span>{catalogLabel(item.name)} × {draft.products[item.productId]}</span><span>{money(item.price * draft.products[item.productId])}</span></div>)}
         {staff && <label>Member phone number<input type="tel" pattern="[0-9]{10}" maxLength={10} placeholder="Optional" value={phone} disabled={busy} onChange={event => setPhone(event.target.value)} /></label>}
         <div className="line total"><span>Subtotal</span><strong>{money(subtotal)}</strong></div>
@@ -243,7 +258,7 @@ function OrderBuilder({ show, seats: initialSeats, venue, ticketTypes, seatTypes
           : <button className="button primary" disabled={busy || !selected.length || closed}>{busy ? 'Checking…' : auth.user ? 'Reserve seats' : 'Sign in to reserve seats'} <ArrowRight size={17} /></button>}
       </aside>
       {!staff && <div className="mobile-action">
-        <div><small>Subtotal · {selected.length} seats</small><strong>{money(subtotal)}</strong></div>
+        <div><small>Subtotal · {selected.length} {selected.length === 1 ? 'seat' : 'seats'}</small><strong>{money(subtotal)}</strong></div>
         {activeHold ? <Link className="button primary" to={checkoutPath + activeHold.hold.bookingId}>Resume</Link>
           : <button className="button primary" disabled={busy || !selected.length || closed}>{busy ? 'Checking…' : auth.user ? 'Reserve seats' : 'Sign in'}</button>}
       </div>}
@@ -289,6 +304,11 @@ function CheckoutOrder({ reservation, staff }: { reservation: Reservation; staff
     if (signal.aborted) return null;
     return auth.authorized<Quote>(quotePath, { signal });
   });
+  const quoteIdentifier = quote.error instanceof ApiError ? quote.error.identifier : '';
+  const voucherError = !uncertain && quoteIdentifier?.startsWith('VOUCHER_') ? errorText(quote.error) : '';
+  const pointsError = !validPoints ? 'Enter a whole number of points, 0 or higher.'
+    : !uncertain && quoteIdentifier?.startsWith('POINTS_') ? errorText(quote.error) : '';
+  const quoteLoading = canQuote && quote.data === undefined && quote.error == null && !uncertain;
   const destination = (code: string) => staff ? '/staff/tickets' : '/account/bookings/' + encodeURIComponent(code);
 
   useEffect(() => {
@@ -341,11 +361,13 @@ function CheckoutOrder({ reservation, staff }: { reservation: Reservation; staff
 
   return <section className="container-xl section">
     <Link className="text-link" to={reservation.schedule}>← Back to showtimes</Link>
-    <PageHeading title="Pay" detail={show.movie.title + ' · ' + cinema + ' · ' + screeningTime(show.startTime)} />
+    <BookingProgress step="Payment" staff={staff} />
+    <PageHeading title="Payment" detail={show.movie.title + ' · ' + cinema + ' · ' + screeningTime(show.startTime)} />
     <form onSubmit={pay} className="booking-layout">
       <div className="stack">
-        <div className="panel deadline">
-          <Clock3 size={22} /><div><strong>{remaining ? 'Time left to pay' : 'Your seat hold expired'}</strong><small>Booking reference {hold.bookingCode}</small></div><time>{timer}</time>
+        <div className="panel deadline" data-state={remaining ? remaining < 60 ? 'ending' : 'active' : 'expired'}>
+          <Clock3 size={22} aria-hidden="true" /><div><strong>{remaining ? 'Time left to pay' : 'Your seat hold expired'}</strong><small>Booking reference <code>{hold.bookingCode}</code></small></div>
+          {remaining > 0 && <time dateTime={'PT' + remaining + 'S'}>{timer}</time>}
         </div>
         {uncertain && <div className="panel stack">
           <p>Check booking {hold.bookingCode} before continuing.</p>
@@ -359,17 +381,29 @@ function CheckoutOrder({ reservation, staff }: { reservation: Reservation; staff
         {!remaining && !busy ? <div className="panel"><Link className="button secondary" to={reservation.back} onClick={() => {
           sessionStorage.removeItem(pendingKey);
         }}>Choose seats again</Link></div> : <>
-          <fieldset className="panel form" disabled={busy || uncertain}>
-            <h2>Promotions</h2>
-            <label>Promo code<input value={voucher} maxLength={20} onChange={e => { setVoucher(e.target.value); setProblem(''); }} placeholder="Optional promo code" /></label>
-            {!staff && <label>Points to redeem<input type="number" min={0} max={auth.user?.role === 'customer' ? auth.user.loyaltyPoints : undefined} step={1} value={points} onChange={e => { setPoints(e.target.value); setProblem(''); }} />
-              {auth.user?.role === 'customer' && <small>Balance: {auth.user.loyaltyPoints} points · 1 point = ₫1,000</small>}</label>}
-            {!validPoints && <p className="error" role="alert">Enter a whole number of points, 0 or higher.</p>}
+          <fieldset className="panel form" aria-labelledby="promotions-heading" disabled={busy || uncertain}>
+            <h2 id="promotions-heading">Promotions</h2>
+            <div className="checkout-field">
+              <label>Promo code<input value={voucher} maxLength={20} onChange={e => { setVoucher(e.target.value); setProblem(''); }} placeholder="Optional promo code"
+                aria-invalid={Boolean(voucherError)} aria-describedby={voucherError ? 'promo-error' : undefined} /></label>
+              {voucherError && <p className="error" id="promo-error" role="alert">{voucherError}</p>}
+            </div>
+            {!staff && <div className="checkout-field">
+              <label>Points to redeem<input type="number" min={0} max={auth.user?.role === 'customer' ? auth.user.loyaltyPoints : undefined} step={1} value={points} onChange={e => { setPoints(e.target.value); setProblem(''); }}
+                aria-invalid={Boolean(pointsError)} aria-describedby={pointsError ? 'points-error' : 'points-balance'} /></label>
+              {auth.user?.role === 'customer' && <small id="points-balance">Balance: {auth.user.loyaltyPoints} points · 1 point = ₫1,000</small>}
+              {pointsError && <p className="error" id="points-error" role="alert">{pointsError}</p>}
+            </div>}
           </fieldset>
-          <fieldset className="panel stack" disabled={busy || uncertain}>
-            <h2>Payment method</h2>
-            {(staff ? ['cash', 'card'] as const : ['card', 'e_wallet'] as const).map(value =>
-              <label className="radio" key={value}><input type="radio" name="method" checked={method === value} onChange={() => setMethod(value)} /> {paymentNames[value]}{value !== 'cash' ? ' (simulated)' : ''}</label>)}
+          <fieldset className="panel stack" aria-labelledby="payment-method-heading" disabled={busy || uncertain}>
+            <h2 id="payment-method-heading">Payment method</h2>
+            {(staff ? ['cash', 'card'] as const : ['card', 'e_wallet'] as const).map(value => {
+              const Icon = paymentIcons[value];
+              return <label className="radio payment-option" key={value}>
+                <input type="radio" name="method" checked={method === value} onChange={() => setMethod(value)} />
+                <Icon size={19} aria-hidden="true" /><span>{paymentNames[value]}{value !== 'cash' && <small>Simulated payment</small>}</span>
+              </label>;
+            })}
           </fieldset>
         </>}
       </div>
@@ -378,12 +412,13 @@ function CheckoutOrder({ reservation, staff }: { reservation: Reservation; staff
         {reservation.tickets.map(ticket => <div key={ticket.label} className="line"><span>{ticket.label} · {catalogLabel(ticket.type)}</span><strong>{money(ticket.price)}</strong></div>)}
         {reservation.products.map(product => <div key={catalogLabel(product.name)} className="line"><span>{catalogLabel(product.name)} × {product.quantity}</span><strong>{money(product.price * product.quantity)}</strong></div>)}
         {quote.data && <>
-          <div className="line"><span>Discount</span><span>−{money(quote.data.discountAmount)}</span></div>
-          {!staff && <div className="line"><span>{quote.data.pointsUsed} points redeemed</span><span>−{money(quote.data.pointsUsed * 1000)}</span></div>}
+          {quote.data.discountAmount > 0 && <div className="line"><span>Promo discount</span><span>−{money(quote.data.discountAmount)}</span></div>}
+          {!staff && quote.data.pointsUsed > 0 && <div className="line"><span>{quote.data.pointsUsed} points redeemed</span><span>−{money(quote.data.pointsUsed * 1000)}</span></div>}
           {quote.data.pointsEarned > 0 && <small>+{quote.data.pointsEarned} points earned</small>}
         </>}
         <div className="line total"><span>{quote.data ? 'Total due' : 'Subtotal'}</span><strong>{money(quote.data?.totalAmount ?? hold.subtotal)}</strong></div>
-        {quote.error != null && !uncertain && <Status error={quote.error} retry={quote.retry} />}
+        {quoteLoading && <small role="status">Updating total…</small>}
+        {quote.error != null && !uncertain && !voucherError && !pointsError && <Status error={quote.error} retry={quote.retry} />}
         {problem && <p className="error" role="alert">{problem}</p>}
         <button className="button primary" disabled={busy || uncertain || !remaining || !quote.data}>
           {busy ? 'Processing payment…' : 'Pay' + (quote.data ? ' ' + money(quote.data.totalAmount) : '')}
