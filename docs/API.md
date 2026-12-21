@@ -116,7 +116,7 @@ Nhân viên (admin có `"cinema": null`):
 
 ## 3. Danh mục
 
-Công khai, không cần đăng nhập. `data` là một mảng.
+Công khai, không cần đăng nhập. `data` là một mảng. Quản lý đồ ăn (admin) ở mục 11.
 
 | API | Mỗi phần tử | Ghi chú |
 |---|---|---|
@@ -153,7 +153,7 @@ Công khai.
 
 ## 5. Phim
 
-Công khai.
+Công khai. Thêm, sửa, xoá phim (admin) ở mục 11.
 
 ### `GET /movies`: danh sách phim
 
@@ -599,3 +599,142 @@ Công khai, máy không cần đăng nhập. Khách nhập mã đặt vé, đơn
 - **404:** `TICKET_NOT_FOUND: Không có vé KHONGCO123`
 - **409:** `ALREADY_CHECKED_IN: Vé đã soát lúc 09:14 21/12`. Hai nhân viên quét cùng một vé cùng lúc thì một người nhận 409
 - **400:** mã rỗng, `TOO_EARLY: Mở cửa soát vé từ 12:30 22/12`, `TOO_LATE: Đã đóng cửa soát vé lúc 10:00 10/12`, `NOT_PAID: Đơn của vé đang ở trạng thái pending`, `EMPLOYEE_INACTIVE` (tài khoản nhân viên đã bị khoá)
+
+## 11. Quản lý
+
+Chỉ `admin`, token khác ra 403. Lỗi vi phạm ràng buộc của bảng trả 400 kèm câu tiếng Việt (ví dụ "Ngày kết thúc phải sau ngày bắt đầu").
+
+### Đồ ăn
+
+| API | Việc |
+|---|---|
+| `GET /manage/products` | Mọi món, **kể cả đã ngừng bán**. Màn quản lý dùng API này, không dùng `GET /products` của khách (chỉ có món đang bán) |
+| `POST /products` | Thêm món |
+| `PATCH /products/:id` | Sửa món, gửi trường nào sửa trường đó |
+
+Cả 3 API trả món theo cùng một dạng (`GET` trả mảng), ví dụ thật:
+```json
+{ "productId": 2, "name": "Bắp phô mai", "category": "food", "price": 55000, "isActive": true }
+```
+
+Body `POST`:
+```json
+{ "name": "Bắp caramel", "category": "food", "price": 50000 }
+```
+
+Body `PATCH`, ví dụ:
+```json
+{ "price": 55000 }
+{ "isActive": false }
+{ "isActive": true }
+```
+
+- `category`: `food`, `drink` hoặc `combo`. `price` từ 1
+- Không xoá món. Ngừng bán bằng `{ "isActive": false }`: món biến khỏi `GET /products` của khách nhưng vẫn có trong `GET /manage/products`. Bán lại bằng `{ "isActive": true }`
+- Đổi giá chỉ áp cho đơn sau, đơn cũ giữ giá lúc mua
+- **400:** sai dạng. **404:** không có món
+
+### Mã giảm giá: `GET /vouchers`, `POST /vouchers`, `PATCH /vouchers/:id`
+
+`GET /vouchers`, mỗi phần tử (ví dụ thật):
+```json
+{
+  "voucherId": 2,
+  "code": "TRU50K",
+  "description": "Giảm 50.000đ cho đơn từ 200.000đ",
+  "discountType": "fixed",
+  "discountValue": 50000,
+  "minOrderAmount": 200000,
+  "startDate": "2026-11-20T17:00:00.000Z",
+  "endDate": "2027-01-20T16:59:00.000Z",
+  "usageLimit": 50,
+  "usedCount": 5
+}
+```
+
+- `usedCount`: số đơn đã thanh toán dùng mã này. `usageLimit: null` là không giới hạn
+
+Body `POST` (`PATCH` gửi trường nào sửa trường đó):
+```json
+{
+  "code": "TET2027",
+  "description": "Giảm 20% dịp Tết",
+  "discountType": "percent",
+  "discountValue": 20,
+  "minOrderAmount": 0,
+  "startDate": "2026-12-20T00:00:00+07:00",
+  "endDate": "2027-02-05T00:00:00+07:00",
+  "usageLimit": 500
+}
+```
+
+| Trường | Bắt buộc | Ý nghĩa |
+|---|---|---|
+| `code` | có | Chữ in hoa và số, 3 đến 20 ký tự. Khách gõ đúng mã này ở màn thanh toán |
+| `discountType` | có | `percent`: giảm theo phần trăm. `fixed`: giảm một số tiền |
+| `discountValue` | có | Từ 1. `percent` thì tối đa 100 |
+| `minOrderAmount` | không, mặc định 0 | Đơn tối thiểu để dùng mã |
+| `startDate`, `endDate` | có | Ngày giờ có múi giờ. `endDate` phải sau `startDate` |
+| `usageLimit` | không | Số lượt tối đa, bỏ trống là không giới hạn |
+
+- Sửa mã không đổi đơn cũ: đơn đã lưu số tiền giảm lúc thanh toán
+- **400:** sai dạng, "Giảm theo phần trăm tối đa 100", "Ngày kết thúc phải sau ngày bắt đầu" (kể cả khi chỉ sửa một trong hai ngày)
+- **404:** không có mã. **409:** "Trùng dữ liệu: code"
+
+### Phim: `POST /movies`, `PATCH /movies/:id`, `DELETE /movies/:id`
+
+Body `POST`:
+```json
+{
+  "title": "Mùa Đông Ở Sa Pa",
+  "description": "Chuyện tình trên núi",
+  "durationMin": 110,
+  "releaseDate": "2027-01-10",
+  "ageRating": "T13",
+  "language": "Tiếng Việt",
+  "director": "Nguyễn Văn A",
+  "posterUrl": "https://example.com/poster.jpg",
+  "trailerUrl": "https://example.com/trailer.mp4",
+  "genreIds": [4, 6]
+}
+```
+
+| Trường | Bắt buộc | Ý nghĩa |
+|---|---|---|
+| `title` | có | Tối đa 200 ký tự |
+| `durationMin` | có | Thời lượng, phút, từ 1 |
+| `releaseDate` | có | Ngày khởi chiếu, dạng `YYYY-MM-DD` |
+| `ageRating` | có | `P`, `K`, `T13`, `T16`, `T18` |
+| `genreIds` | có, ít nhất 1, không trùng | Thể loại, lấy từ `GET /genres` |
+| `description`, `language`, `director`, `posterUrl`, `trailerUrl` | không | `language` tối đa 30, `director` tối đa 100, hai đường dẫn tối đa 500 ký tự |
+
+`POST` và `PATCH` trả phim theo đúng dạng của `GET /movies/:id` (ví dụ thật):
+```json
+{
+  "movieId": 7,
+  "title": "Mùa Đông Ở Sa Pa",
+  "description": "Chuyện tình trên núi",
+  "durationMin": 110,
+  "releaseDate": "2027-01-10T00:00:00.000Z",
+  "ageRating": "T13",
+  "language": null,
+  "director": null,
+  "posterUrl": null,
+  "trailerUrl": null,
+  "genres": [
+    { "genreId": 4, "name": "Hài" },
+    { "genreId": 6, "name": "Tình cảm" }
+  ]
+}
+```
+
+**`PATCH`:** gửi trường nào sửa trường đó. Gửi `genreIds` thì **thay toàn bộ** thể loại bằng danh sách mới. Phim đã có suất chiếu thì:
+- Đổi `durationMin`: giờ kết thúc của mọi suất (trừ suất đã huỷ) được tính lại. Dài hơn mà đè lên suất sau trong cùng phòng thì 400 `SHOWTIME_OVERLAP: Phòng P3 đã có suất từ 23:15 07/12 đến 02:00 08/12` (suất bị đè, có thể là suất đã chiếu), phim giữ nguyên
+- Đổi `releaseDate`: có suất chiếu trước ngày mới thì 400 `BEFORE_RELEASE: Phim khởi chiếu ngày 10/12/2026`. Dời sớm hơn, hoặc dời trễ mà vẫn trước suất sớm nhất thì được
+- Gửi lại đúng thời lượng, ngày cũ (form sửa gửi cả form) thì không kiểm gì thêm
+
+**`DELETE`:** chỉ xoá được phim chưa có suất chiếu, `data` là `null`.
+
+- **400:** sai dạng, "Có thể loại không tồn tại", `SHOWTIME_OVERLAP`, `BEFORE_RELEASE`
+- **404:** không có phim
+- **409:** "Phim đã có suất chiếu, không xoá được"

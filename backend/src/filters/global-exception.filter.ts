@@ -60,10 +60,17 @@ const RAISE_REPLY: Partial<Record<string, TReply>> = {
   ALREADY_CHECKED_IN: CONFLICT,
 };
 
+// Câu báo tiếng Việt cho CHECK mà dữ liệu gửi lên chạm tới được, CHECK khác giữ câu gốc của PostgreSQL
+const CHECK_MESSAGE: Partial<Record<string, string>> = {
+  voucher_value_chk: 'Giảm theo phần trăm tối đa 100',
+  voucher_dates_chk: 'Ngày kết thúc phải sau ngày bắt đầu',
+};
+const CHECK_NAME = /check constraint "(\w+)"/;
+
 // Câu RAISE có dạng "MÃ_LỖI: câu báo", mã không có trong RAISE_REPLY thì theo SQLSTATE
 const buildDbError = (sqlState: string, message: string): TDbError => ({
   reply: RAISE_REPLY[message.split(':')[0]] ?? DB_ERROR_REPLY[sqlState],
-  message,
+  message: CHECK_MESSAGE[CHECK_NAME.exec(message)?.[1] ?? ''] ?? message,
 });
 
 // Lỗi CHECK, RAISE khi gọi qua model không có mã Prisma, SQLSTATE chỉ nằm trong câu báo của engine

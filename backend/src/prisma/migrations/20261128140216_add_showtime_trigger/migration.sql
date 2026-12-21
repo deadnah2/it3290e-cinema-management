@@ -72,3 +72,24 @@ END $$;
 CREATE TRIGGER trg_showtime_before_write
 BEFORE INSERT OR UPDATE ON showtime
 FOR EACH ROW EXECUTE FUNCTION fn_check_showtime();
+
+-- Sửa thời lượng hoặc ngày khởi chiếu của phim thì cho từng suất của phim chạy lại fn_check_showtime:
+-- tính lại giờ kết thúc, kiểm lại trùng giờ và ngày khởi chiếu; sai ở suất nào thì cả lệnh sửa phim bị huỷ
+CREATE FUNCTION fn_recheck_movie_showtimes() RETURNS trigger
+LANGUAGE plpgsql AS $$
+BEGIN
+  -- Ghi lại đúng giá trị cũ, chỉ để trigger BEFORE của showtime chạy trên từng suất và tự gán end_time mới
+  UPDATE showtime
+  SET end_time = end_time
+  WHERE movie_id = NEW.movie_id AND status <> 'cancelled';
+
+  RETURN NULL;
+END $$;
+
+-- Trigger: sau khi sửa phim, chỉ chạy khi thời lượng hoặc ngày khởi chiếu thật sự đổi
+CREATE TRIGGER trg_movie_after_update
+AFTER UPDATE OF duration_min, release_date ON movie
+FOR EACH ROW
+WHEN (OLD.duration_min IS DISTINCT FROM NEW.duration_min
+   OR OLD.release_date IS DISTINCT FROM NEW.release_date)
+EXECUTE FUNCTION fn_recheck_movie_showtimes();

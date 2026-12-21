@@ -91,7 +91,8 @@ Mỗi đơn có `booking_code`, dùng để lấy vé. Mỗi vé có `ticket_cod
 | Suất chiếu không trước ngày khởi chiếu của phim (theo giờ Việt Nam) | `trg_showtime_before_write` |
 | Định dạng suất không vượt khả năng phòng (2D < 3D < IMAX) | `trg_showtime_before_write` |
 | Suất đã bán vé thì không đổi phòng, giờ, phim, định dạng | `trg_showtime_before_write` |
-| Phim đã có suất thì không sửa thời lượng, ngày khởi chiếu | Kiểm tra khi sửa phim |
+| Sửa thời lượng hoặc ngày khởi chiếu của phim đã có suất: giờ kết thúc các suất được tính lại; đè suất sau trong cùng phòng, hoặc có suất chiếu trước ngày khởi chiếu mới, thì không cho sửa | `trg_movie_after_update` (cho từng suất của phim chạy lại `trg_showtime_before_write`) |
+| Phim đã có suất thì không xoá | Kiểm tra khi xoá phim, khoá ngoại `showtime.movie_id` |
 | Admin không thuộc rạp nào, manager và staff thuộc đúng một rạp | `employee_admin_cinema_chk` |
 | Nhân viên chỉ bán, in, soát vé ở rạp mình. Nhân viên đã nghỉ không đăng nhập được | Kiểm tra khi bán và in, `fn_check_in`, kiểm tra `is_active` khi đăng nhập |
 | Đơn online phải có khách, đơn tại quầy phải có nhân viên | `booking_owner_chk` |

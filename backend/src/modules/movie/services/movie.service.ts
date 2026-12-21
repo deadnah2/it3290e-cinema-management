@@ -2,9 +2,16 @@ import { Injectable } from '@nestjs/common';
 
 import { Prisma } from '@prisma/client';
 
+import {
+  CBadRequestException,
+  CConflictException,
+} from '@shared/custom-http-exception';
+
 import { PrismaService } from '@src/prisma/prisma.service';
 
+import { CreateMovieDto } from '../dto/create-movie.dto';
 import { GetMoviesDto } from '../dto/get-movies.dto';
+import { UpdateMovieDto } from '../dto/update-movie.dto';
 import { MovieStatus } from '../enums/movie-status.enum';
 
 // Kèm thể loại của phim, sắp theo id thể loại
@@ -62,5 +69,74 @@ export class MovieService {
     const { movieGenres, ...fields } = movie;
 
     return { ...fields, genres: movieGenres.map((item) => item.genre) };
+  }
+
+  async createMovie(dto: CreateMovieDto) {
+    const { genreIds, releaseDate, ...fields } = dto;
+    await this.checkGenresExist(genreIds);
+
+    const movie = await this.prisma.movie.create({
+      data: {
+        ...fields,
+        releaseDate: new Date(releaseDate),
+        movieGenres: {
+          createMany: { data: genreIds.map((genreId) => ({ genreId })) },
+        },
+      },
+    });
+
+    return this.getMovie(movie.movieId);
+  }
+
+  // Đổi thời lượng, ngày khởi chiếu thì trg_movie_after_update kiểm lại các suất của phim
+  async updateMovie(movieId: number, dto: UpdateMovieDto) {
+    const { genreIds, releaseDate, ...fields } = dto;
+    if (genreIds) {
+      await this.checkGenresExist(genreIds);
+    }
+
+    // Gửi genreIds thì thay toàn bộ thể loại: xoá hết rồi thêm lại
+    await this.prisma.movie.update({
+      where: { movieId },
+      data: {
+        ...fields,
+        releaseDate: releaseDate && new Date(releaseDate),
+        movieGenres: genreIds && {
+          deleteMany: {},
+          createMany: { data: genreIds.map((genreId) => ({ genreId })) },
+        },
+      },
+    });
+
+    return this.getMovie(movieId);
+  }
+
+  async deleteMovie(movieId: number) {
+    await this.prisma.movie.findUniqueOrThrow({ where: { movieId } });
+    if ((await this.prisma.showtime.count({ where: { movieId } })) > 0) {
+      throw new CConflictException(
+        MovieService.name,
+        'Phim đã có suất chiếu, không xoá được',
+      );
+    }
+
+    // movie_genre trỏ tới phim bằng khoá ngoại RESTRICT nên xoá trước
+    await this.prisma.$transaction([
+      this.prisma.movieGenre.deleteMany({ where: { movieId } }),
+      this.prisma.movie.delete({ where: { movieId } }),
+    ]);
+  }
+
+  // Thể loại không có thì báo 400, không để rơi xuống lỗi khoá ngoại 409
+  private async checkGenresExist(genreIds: number[]) {
+    const count = await this.prisma.genre.count({
+      where: { genreId: { in: genreIds } },
+    });
+    if (count !== genreIds.length) {
+      throw new CBadRequestException(
+        MovieService.name,
+        'Có thể loại không tồn tại',
+      );
+    }
   }
 }
