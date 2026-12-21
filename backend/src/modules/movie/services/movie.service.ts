@@ -57,10 +57,22 @@ export class MovieService {
   async getMovie(movieId: number) {
     const movie = await this.prisma.movie.findUniqueOrThrow({
       where: { movieId },
-      include: MOVIE_GENRES,
+      include: {
+        ...MOVIE_GENRES,
+        showtimes: {
+          where: { status: 'scheduled', startTime: { gt: new Date() } },
+          select: { startTime: true },
+          orderBy: { startTime: 'asc' },
+          take: 1,
+        },
+      },
     });
-    const { movieGenres, ...fields } = movie;
+    const { movieGenres, showtimes, ...fields } = movie;
 
-    return { ...fields, genres: movieGenres.map((item) => item.genre) };
+    return {
+      ...fields,
+      genres: movieGenres.map((item) => item.genre),
+      nextShowtime: showtimes[0]?.startTime ?? null,
+    };
   }
 }

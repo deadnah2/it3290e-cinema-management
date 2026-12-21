@@ -9,6 +9,7 @@ import { AuthModule } from '@modules/auth/auth.module';
 import { BookingModule } from '@modules/booking/booking.module';
 import { CatalogModule } from '@modules/catalog/catalog.module';
 import { CinemaModule } from '@modules/cinema/cinema.module';
+import { ManagementModule } from '@modules/management/management.module';
 import { MovieModule } from '@modules/movie/movie.module';
 import { ShowtimeModule } from '@modules/showtime/showtime.module';
 import { TicketModule } from '@modules/ticket/ticket.module';
@@ -23,6 +24,7 @@ import { PrismaModule } from '@src/prisma/prisma.module';
     AuthModule,
     CatalogModule,
     CinemaModule,
+    ManagementModule,
     MovieModule,
     ShowtimeModule,
     BookingModule,

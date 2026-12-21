@@ -11,6 +11,7 @@ import {
 
 import { IS_PUBLIC_KEY } from '@src/decorators/is-public.decorator';
 import { ROLES_KEY } from '@src/decorators/roles.decorator';
+import { PrismaService } from '@src/prisma/prisma.service';
 
 import { IJwtPayload } from '../interfaces/jwt-payload.interface';
 
@@ -21,6 +22,7 @@ export class JwtAuthGuard implements CanActivate {
   constructor(
     private readonly reflector: Reflector,
     private readonly jwtService: JwtService,
+    private readonly prisma: PrismaService,
   ) {}
 
   async canActivate(context: ExecutionContext): Promise<boolean> {
@@ -48,6 +50,24 @@ export class JwtAuthGuard implements CanActivate {
         JwtAuthGuard.name,
         'Token sai hoặc đã hết hạn',
       );
+    }
+
+    // Khoá tài khoản tại rạp có hiệu lực cả với phiên đang mở.
+    if (request.user.role !== 'customer') {
+      const staff = await this.prisma.employee.findUnique({
+        where: { employeeId: request.user.sub },
+        select: { role: true, cinemaId: true, isActive: true },
+      });
+      if (
+        !staff?.isActive ||
+        staff.role !== request.user.role ||
+        staff.cinemaId !== request.user.cinemaId
+      ) {
+        throw new CUnauthorizedException(
+          JwtAuthGuard.name,
+          'Phiên nhân viên không còn hiệu lực',
+        );
+      }
     }
 
     const roles = this.reflector.getAllAndOverride<IJwtPayload['role'][]>(

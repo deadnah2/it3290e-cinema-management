@@ -167,7 +167,7 @@ Tham số trên URL, đều không bắt buộc, gửi nhiều cái thì phim ph
 
 Phim khởi chiếu mới nhất đứng đầu. Phim đã khởi chiếu mà hết suất thì không có trong `now_showing` lẫn `coming_soon`, chỉ có khi không gửi `status`.
 
-`data` là mảng, mỗi phần tử giống `GET /movies/:id` bên dưới.
+`data` là mảng, mỗi phần tử có các trường như `GET /movies/:id` bên dưới, trừ `nextShowtime`.
 
 Ví dụ: `GET /movies?genreId=5&status=now_showing` ra một phim, "Bóng Ma Nhà Số 7".
 
@@ -182,6 +182,7 @@ Ví dụ: `GET /movies?genreId=5&status=now_showing` ra một phim, "Bóng Ma Nh
   "description": "Phim hành động, phiêu lưu của đạo diễn James Carter",
   "durationMin": 128,
   "releaseDate": "2026-11-05T00:00:00.000Z",
+  "nextShowtime": "2026-12-21T13:00:00.000Z",
   "ageRating": "T13",
   "language": "Tiếng Anh",
   "director": "James Carter",
@@ -195,6 +196,7 @@ Ví dụ: `GET /movies?genreId=5&status=now_showing` ra một phim, "Bóng Ma Nh
 ```
 
 - `releaseDate` là ngày, lấy 10 ký tự đầu: `2026-11-05`
+- `nextShowtime` là thời điểm bắt đầu suất `scheduled` gần nhất trong tương lai hoặc `null` nếu chưa có lịch. Đổi sang giờ Việt Nam trước khi chọn ngày trên lịch chiếu.
 - `ageRating`: `P`, `K`, `T13`, `T16`, `T18`
 - `description`, `language`, `director`, `posterUrl`, `trailerUrl` có thể `null`
 - `genres` sắp theo `genreId`, có thể rỗng
@@ -447,7 +449,8 @@ Chỉ có đơn đã thanh toán, kể cả đơn đã trả rồi bị rạp hu
     "posterUrl": null,
     "cinemaName": "CinemaX Cầu Giấy",
     "roomName": "P2",
-    "ticketCount": 4
+    "ticketCount": 4,
+    "checkedInCount": 4
   },
   {
     "bookingCode": "RQZM369V",
@@ -459,17 +462,21 @@ Chỉ có đơn đã thanh toán, kể cả đơn đã trả rồi bị rạp hu
     "posterUrl": null,
     "cinemaName": "CinemaX Bách Khoa",
     "roomName": "P1",
-    "ticketCount": 2
+    "ticketCount": 2,
+    "checkedInCount": 0
   }
 ]
 ```
 
 - `status`: `paid` là đã thanh toán, `cancelled` là rạp đã huỷ suất và đã hoàn tiền
 - `startTime`: giờ chiếu. `ticketCount`: số ghế
+- `checkedInCount` là số vé đã soát. Khi số này bằng `ticketCount`, tất cả vé trong đơn đã được sử dụng.
 
 ### `GET /me/bookings/:bookingCode`: chi tiết một đơn
 
 Màn vé có QR. Sau khi thanh toán, web mở màn này bằng `bookingCode` mà `POST /bookings/:id/pay` trả về.
+
+Trường `showtime.status` cho biết rạp có hủy suất hay không. Đơn `pending` có thêm `holdExpiresAt` theo thời hạn giữ ghế của cơ sở dữ liệu. Nếu đơn đã chuyển sang `cancelled` do hết hạn giữ ghế, suất chiếu vẫn có thể diễn ra bình thường.
 
 `data` trả về (200, ví dụ thật):
 ```json
@@ -483,6 +490,7 @@ Màn vé có QR. Sau khi thanh toán, web mở màn này bằng `bookingCode` m�
   "totalAmount": 165000,
   "voucher": { "code": "TRU50K" },
   "showtime": {
+    "status": "scheduled",
     "startTime": "2026-12-10T09:30:00.000Z",
     "endTime": "2026-12-10T11:23:00.000Z",
     "movie": { "title": "Bóng Ma Nhà Số 7", "posterUrl": null, "ageRating": "T18" },

@@ -182,9 +182,6 @@ export class BookingService {
         });
       });
 
-      const [{ minutes }] = await this.prisma.$queryRaw<{ minutes: number }[]>`
-        SELECT fn_booking_hold_minutes() AS minutes
-      `;
       const subtotal =
         tickets.reduce((sum, item) => sum + item.price, 0) +
         bookingProducts.reduce(
@@ -195,9 +192,7 @@ export class BookingService {
       return {
         ...booking,
         subtotal,
-        holdExpiresAt: new Date(
-          booking.createdAt.getTime() + minutes * 60 * 1000,
-        ),
+        holdExpiresAt: await this.holdExpiresAt(booking.createdAt),
       };
     } catch (error) {
       // Ghế vừa bị người khác giữ thì UNIQUE (showtime_id, seat_id) báo trùng
@@ -290,7 +285,8 @@ export class BookingService {
              m.poster_url AS "posterUrl",
              c.name AS "cinemaName",
              r.name AS "roomName",
-             count(*)::int AS "ticketCount"
+             count(*)::int AS "ticketCount",
+             count(t.checked_in_at)::int AS "checkedInCount"
       FROM booking b
       JOIN showtime s ON s.showtime_id = b.showtime_id
       JOIN movie m ON m.movie_id = s.movie_id
@@ -305,7 +301,7 @@ export class BookingService {
   }
 
   async getMyBooking(customerId: number, bookingCode: string) {
-    return this.prisma.booking.findFirstOrThrow({
+    const booking = await this.prisma.booking.findFirstOrThrow({
       where: { bookingCode, customerId },
       select: {
         bookingCode: true,
@@ -318,6 +314,7 @@ export class BookingService {
         voucher: { select: { code: true } },
         showtime: {
           select: {
+            status: true,
             startTime: true,
             endTime: true,
             movie: {
@@ -362,6 +359,19 @@ export class BookingService {
         },
       },
     });
+    if (booking.status !== 'pending') return booking;
+    return {
+      ...booking,
+      holdExpiresAt: await this.holdExpiresAt(booking.createdAt),
+    };
+  }
+
+  // Cả khi tạo và xem lại đơn, tính hạn theo cùng cấu hình với tác vụ dọn ghế.
+  private async holdExpiresAt(createdAt: Date) {
+    const [{ minutes }] = await this.prisma.$queryRaw<{ minutes: number }[]>`
+      SELECT fn_booking_hold_minutes() AS minutes
+    `;
+    return new Date(createdAt.getTime() + minutes * 60000);
   }
 
   // Khách chỉ đơn online của mình
