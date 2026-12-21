@@ -66,4 +66,32 @@ export class ReportController {
   ) {
     return this.reportService.getTicketTypeReport(user, query);
   }
+
+  @Get('no-show')
+  @ApiOperation({ summary: 'Tỉ lệ mua vé mà không đến, theo phim' })
+  getNoShowReport(
+    @CurrentUser() user: IJwtPayload,
+    @Query() query: GetReportDto,
+  ) {
+    return this.reportService.getNoShowReport(user, query);
+  }
+
+  @Get('peak-hours')
+  @ApiOperation({ summary: 'Số vé theo thứ trong tuần và giờ chiếu' })
+  getPeakHourReport(
+    @CurrentUser() user: IJwtPayload,
+    @Query() query: GetReportDto,
+  ) {
+    return this.reportService.getPeakHourReport(user, query);
+  }
+
+  @Get('top-customers')
+  @Roles('admin')
+  @ApiOperation({ summary: 'Khách chi tiêu cao hơn mức trung bình' })
+  getTopCustomerReport(
+    @CurrentUser() user: IJwtPayload,
+    @Query() query: GetReportDto,
+  ) {
+    return this.reportService.getTopCustomerReport(user, query);
+  }
 }

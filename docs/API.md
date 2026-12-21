@@ -869,7 +869,7 @@ Trả suất theo dạng ở trên, thêm `cancelledCount` là số đơn bị h
 
 ## 12. Báo cáo
 
-`manager` và `admin`, token khác ra 403. Chỉ đọc, không sửa dữ liệu.
+`manager` và `admin` (riêng `top-customers` chỉ `admin`), token khác ra 403. Chỉ đọc, không sửa dữ liệu.
 
 **Tham số chung của mọi báo cáo:**
 
@@ -1001,3 +1001,61 @@ Ví dụ thật `GET /reports/revenue-by-ticket-type?from=2026-12-01&to=2026-12-
 - `revenue`: tiền thực thu, đã trừ giảm giá. Cặp nào không có vé (ví dụ trên: HSSV 3D) thì không có dòng
 - Cộng mọi dòng ra đúng `ticketRevenue`, `ticketCount` của `/reports/revenue` cùng khoảng (ví dụ trên: 8.832.439, 75 vé). Mỗi dòng làm tròn riêng nên đôi khi tổng lệch 1–2 đồng
 - **400:** thiếu `from`, `to`, sai dạng
+
+### `GET /reports/no-show`: tỉ lệ mua vé mà không đến, theo phim
+
+Chỉ có tham số chung. Chỉ tính **suất đã đóng cửa soát vé** (30 phút sau giờ chiếu): suất chưa tới giờ thì khách chưa thể vào nên không tính. `data` là mảng phim có bán vé ở các suất đó, sắp theo tỉ lệ không đến giảm dần.
+
+Ví dụ thật `GET /reports/no-show?from=2026-12-01&to=2026-12-31`, token quản lý Bách Khoa, gọi lúc 19:35 ngày 21/12 (rút gọn):
+```json
+[
+  { "movieId": 5, "title": "Cuộc Chiến Sao Hỏa", "ticketCount": 18, "noShowCount": 9, "noShowRate": 50 },
+  { "movieId": 1, "title": "Biệt Đội Bầu Trời", "ticketCount": 14, "noShowCount": 4, "noShowRate": 28.6 },
+  { "movieId": 4, "title": "Thám Tử Mèo Mun", "ticketCount": 8, "noShowCount": 0, "noShowRate": 0 }
+]
+```
+
+| Trường | Ý nghĩa |
+|---|---|
+| `ticketCount` | Số vé đã thanh toán của các suất đã đóng cửa soát vé |
+| `noShowCount` | Số vé trong đó chưa được soát vào cửa |
+| `noShowRate` | `noShowCount / ticketCount × 100`, phần trăm, làm tròn 1 chữ số |
+
+- **400:** thiếu `from`, `to`, sai dạng
+
+### `GET /reports/peak-hours`: số vé theo thứ trong tuần và giờ chiếu
+
+Chỉ có tham số chung. `data` là mảng, **mỗi ô (thứ, giờ) có vé một dòng**, sắp theo thứ rồi theo giờ. Ô không có vé thì không có dòng, web tự hiện 0. Các tuần khác nhau dồn chung vào cùng ô: mọi suất thứ Ba 9 giờ trong khoảng cộng vào một dòng.
+
+Ví dụ thật `GET /reports/peak-hours?from=2026-12-08&to=2026-12-08` (thứ Ba), token quản lý Bách Khoa:
+```json
+[
+  { "dayOfWeek": 2, "hour": 9, "ticketCount": 8 },
+  { "dayOfWeek": 2, "hour": 13, "ticketCount": 4 },
+  { "dayOfWeek": 2, "hour": 23, "ticketCount": 2 }
+]
+```
+
+- `dayOfWeek`: 1 = thứ Hai, 2 = thứ Ba, …, 7 = Chủ nhật (theo giờ Việt Nam)
+- `hour`: 0–23, giờ bắt đầu suất bỏ phút: suất 09:30 tính vào `9`
+- `ticketCount`: số vé đã thanh toán. Cộng mọi dòng ra đúng `ticketCount` của `/reports/revenue` cùng khoảng
+- **400:** thiếu `from`, `to`, sai dạng
+
+### `GET /reports/top-customers`: khách chi tiêu cao hơn mức trung bình
+
+**Chỉ `admin`**, `manager` ra 403 (báo cáo có tên, số điện thoại khách). Chỉ có tham số chung, `cinemaId` lọc theo rạp của suất.
+
+Tính tổng tiền đã trả của từng khách trong khoảng, lấy trung bình trên những khách có mua, trả những khách **cao hơn** trung bình, sắp theo tổng tiền giảm dần. Đơn bán ở quầy không nhập số điện thoại khách thì không tính.
+
+Ví dụ thật `GET /reports/top-customers?from=2026-12-01&to=2026-12-31`:
+```json
+[
+  { "customerId": 3, "fullName": "Lê Minh Châu", "phone": "0912000003", "bookingCount": 13, "totalSpent": 4512000, "averageSpent": 3353400 },
+  { "customerId": 2, "fullName": "Trần Thị Bình", "phone": "0912000002", "bookingCount": 11, "totalSpent": 4085000, "averageSpent": 3353400 },
+  { "customerId": 4, "fullName": "Phạm Quốc Dũng", "phone": "0912000004", "bookingCount": 9, "totalSpent": 3735000, "averageSpent": 3353400 }
+]
+```
+
+- `bookingCount`: số đơn đã thanh toán của khách. `totalSpent`: tổng khách đã trả (vé + đồ ăn, đã trừ giảm giá)
+- `averageSpent`: mức trung bình, dòng nào cũng như nhau, để hiện "trung bình …"
+- **400:** thiếu `from`, `to`, sai dạng. **403:** không phải `admin`

@@ -147,6 +147,77 @@ export class ReportService {
     `;
   }
 
+  // Chỉ tính suất đã đóng cửa soát vé (30 phút sau giờ chiếu), suất chưa tới giờ thì khách chưa thể vào
+  getNoShowReport(user: IJwtPayload, query: GetReportDto) {
+    const { from, to, cinemaId } = this.buildFilter(user, query);
+
+    return this.prisma.$queryRaw<object[]>`
+      SELECT m.movie_id AS "movieId",
+             m.title,
+             sum(o.sold_count)::int AS "ticketCount",
+             sum(o.sold_count - o.checked_in_count)::int AS "noShowCount",
+             round(100.0 * sum(o.sold_count - o.checked_in_count) / sum(o.sold_count), 1)::float AS "noShowRate"
+      FROM v_showtime_occupancy o
+      JOIN movie m ON m.movie_id = o.movie_id
+      WHERE o.start_time >= ${from}::timestamptz
+        AND o.start_time < ${to}::timestamptz
+        AND (${cinemaId}::int IS NULL OR o.cinema_id = ${cinemaId})
+        AND o.start_time + interval '30 minutes' < now()
+      GROUP BY m.movie_id
+      HAVING sum(o.sold_count) > 0
+      ORDER BY "noShowRate" DESC, "ticketCount" DESC, m.movie_id
+    `;
+  }
+
+  // Thứ 1 là thứ Hai, 7 là Chủ nhật; giờ lấy theo giờ bắt đầu suất, suất 09:30 tính vào giờ 9
+  getPeakHourReport(user: IJwtPayload, query: GetReportDto) {
+    const { from, to, cinemaId } = this.buildFilter(user, query);
+
+    return this.prisma.$queryRaw<object[]>`
+      SELECT EXTRACT(ISODOW FROM v.start_time AT TIME ZONE 'Asia/Ho_Chi_Minh')::int AS "dayOfWeek",
+             EXTRACT(HOUR FROM v.start_time AT TIME ZONE 'Asia/Ho_Chi_Minh')::int AS "hour",
+             count(*)::int AS "ticketCount"
+      FROM v_ticket_revenue v
+      WHERE v.start_time >= ${from}::timestamptz
+        AND v.start_time < ${to}::timestamptz
+        AND (${cinemaId}::int IS NULL OR v.cinema_id = ${cinemaId})
+      GROUP BY "dayOfWeek", "hour"
+      ORDER BY "dayOfWeek", "hour"
+    `;
+  }
+
+  // Chỉ tính đơn gắn khách, mức trung bình lấy trên những khách có mua trong khoảng
+  getTopCustomerReport(user: IJwtPayload, query: GetReportDto) {
+    const { from, to, cinemaId } = this.buildFilter(user, query);
+
+    return this.prisma.$queryRaw<object[]>`
+      WITH spend AS (
+        SELECT b.customer_id,
+               count(*) AS booking_count,
+               sum(b.total_amount) AS total_spent
+        FROM booking b
+        JOIN showtime s ON s.showtime_id = b.showtime_id
+        JOIN room r     ON r.room_id = s.room_id
+        WHERE b.status = 'paid'
+          AND b.customer_id IS NOT NULL
+          AND s.start_time >= ${from}::timestamptz
+          AND s.start_time < ${to}::timestamptz
+          AND (${cinemaId}::int IS NULL OR r.cinema_id = ${cinemaId})
+        GROUP BY b.customer_id
+      )
+      SELECT c.customer_id AS "customerId",
+             c.full_name AS "fullName",
+             c.phone,
+             sp.booking_count::int AS "bookingCount",
+             sp.total_spent::bigint AS "totalSpent",
+             round((SELECT avg(total_spent) FROM spend))::bigint AS "averageSpent"
+      FROM spend sp
+      JOIN customer c ON c.customer_id = sp.customer_id
+      WHERE sp.total_spent > (SELECT avg(total_spent) FROM spend)
+      ORDER BY "totalSpent" DESC, c.customer_id
+    `;
+  }
+
   // Khoảng ngày theo giờ Việt Nam, quản lý luôn bị giới hạn ở rạp mình
   private buildFilter(user: IJwtPayload, query: GetReportDto) {
     const from = new Date(`${query.from}T00:00:00+07:00`);
