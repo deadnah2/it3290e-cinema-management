@@ -285,7 +285,6 @@ model Booking {
   @@index([showtimeId])
   @@index([customerId])
   @@index([voucherId])
-  @@index([createdAt])
   @@map("booking")
 }
 

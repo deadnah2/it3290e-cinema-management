@@ -24,6 +24,7 @@
     "prisma:migrate-deploy": "npx prisma migrate deploy --schema src/prisma/schema.prisma",
     "prisma:migrate-resolve": "npx prisma migrate resolve --schema src/prisma/schema.prisma",
     "prisma:migrate-reset": "npx prisma migrate reset --schema src/prisma/schema.prisma",
+    "db:big-data": "npx prisma db execute --file sql/big-data.sql --schema src/prisma/schema.prisma",
     "postinstall": "npm run prisma:generate"
   },
   "dependencies": {

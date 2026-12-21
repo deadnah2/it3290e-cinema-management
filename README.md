@@ -14,16 +14,19 @@ Hệ thống quản lý chuỗi rạp chiếu phim: phim và suất chiếu, ph�
 
 ```
 backend/                 API viết bằng NestJS và Prisma
-  src/modules/           Mỗi nhóm chức năng một module: auth, catalog, cinema, movie, showtime
+  src/modules/           Mỗi nhóm chức năng một module: auth, catalog, cinema, movie, showtime, booking, ticket, voucher, report
   src/prisma/            schema.prisma, migration (gồm function, trigger, view viết tay), dữ liệu mẫu
-  sql/tests/             File thử function, trigger, view, chạy bằng psql
+  sql/tests/             File thử function, trigger, view, phân quyền, chạy bằng psql
+  sql/big-data.sql       Sinh dữ liệu lớn (khoảng 600 nghìn vé): npm run db:big-data
+  sql/perf/              Các câu đo hiệu năng bằng EXPLAIN ANALYZE
 docs/                    Thiết kế cơ sở dữ liệu, danh sách API
 tools/                   Script vẽ sơ đồ từ schema.dbml
 ```
 
 ## Thiết kế cơ sở dữ liệu
 
-- [docs/DB_DESIGN.md](docs/DB_DESIGN.md): phạm vi, các bảng, cách tính giá, quy tắc nghiệp vụ
+- [docs/DB_DESIGN.md](docs/DB_DESIGN.md): phạm vi, các bảng, cách tính giá, quy tắc nghiệp vụ, phân quyền
+- [docs/PERFORMANCE.md](docs/PERFORMANCE.md): dữ liệu lớn, đo truy vấn, index
 - [docs/schema.dbml](docs/schema.dbml): sơ đồ dạng DBML, xem được trên https://dbdiagram.io
 
 ![Sơ đồ cơ sở dữ liệu](docs/schema.png)

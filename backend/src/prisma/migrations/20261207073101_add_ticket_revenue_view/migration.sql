@@ -14,12 +14,9 @@ SELECT
   t.ticket_type_id,
   t.price,
   -- Giá vé nhân tỉ lệ khách thực trả trên giá gốc cả đơn (vé cộng đồ ăn), đơn giá gốc 0đ thì doanh thu 0
+  -- Giá gốc cả đơn lấy lại từ 3 cột sp_pay_booking đã ghi, khỏi cộng lại vé và đồ ăn cho từng vé
   COALESCE(
-    t.price * b.total_amount::numeric / NULLIF(
-      (SELECT sum(t2.price) FROM ticket t2 WHERE t2.booking_id = b.booking_id)
-      + (SELECT COALESCE(sum(bp.quantity * bp.unit_price), 0) FROM booking_product bp WHERE bp.booking_id = b.booking_id),
-      0
-    ),
+    t.price * b.total_amount::numeric / NULLIF(b.total_amount + b.discount_amount + b.points_used * 1000, 0),
     0
   ) AS revenue
 FROM ticket t

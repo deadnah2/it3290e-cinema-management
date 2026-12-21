@@ -159,3 +159,29 @@ Báo cáo theo thời gian đều tính theo giờ chiếu (`showtime.start_time
 11. **Vai trò**: thêm `admin` quản lý toàn chuỗi.
 12. **Đơn tại quầy**: chỉ tích điểm, không dùng điểm.
 13. **Thời gian**: `timestamptz`, ứng dụng kết nối phiên UTC, báo cáo theo giờ Việt Nam.
+
+## 9. Phân quyền trong CSDL
+
+Backend kết nối bằng một tài khoản chung, phân quyền theo người dùng làm ở API (token, `@Roles`). Ở mức CSDL có thêm 4 role ứng với 4 vai trò, dùng khi cấp tài khoản CSDL cho người thật, ví dụ quản lý xem báo cáo bằng công cụ SQL. Tất cả nằm trong migration `20261221141254_add_db_roles`.
+
+| Role | Được làm | Không được làm |
+|---|---|---|
+| `cinema_customer` | Đọc danh mục và lịch chiếu: phim, thể loại, rạp, phòng, ghế, loại ghế, loại vé, đồ ăn, suất chiếu | Đọc đơn, khách, thanh toán; ghi bất cứ bảng nào; gọi thủ tục báo giá, thanh toán |
+| `cinema_staff` | Đọc danh mục, mã giảm giá, đơn, vé, thanh toán. Đọc 4 cột của khách (mã, tên, SĐT, điểm) và 5 cột của nhân viên (mã, rạp, tên, vai trò, còn làm). Bán ở quầy: thêm đơn, vé, đồ ăn, gọi `fn_quote_booking`, `sp_pay_booking`. In vé, soát vé: chỉ ghi 4 cột `printed_at`, `printed_by`, `checked_in_at`, `checked_in_by` của `ticket`, gọi `fn_check_in` | Đọc email, mật khẩu, ngày sinh khách; mật khẩu nhân viên. Sửa giá vé, xoá vé, sửa thẳng thanh toán hay điểm khách. Thêm, huỷ suất. Xem view báo cáo |
+| `cinema_manager` | Mọi quyền của `cinema_staff` (kế thừa bằng `GRANT cinema_staff TO cinema_manager`), thêm: thêm và sửa suất chiếu, gọi `sp_cancel_showtime`, đọc `v_ticket_revenue`, `v_showtime_occupancy` | Xoá suất, sửa phim, sửa thẳng thanh toán, đọc email khách, chạy job dọn đơn |
+| `cinema_admin` | Toàn quyền mọi bảng, view, sequence, function, procedure. Bảng tạo ở migration sau cũng tự được cấp (`ALTER DEFAULT PRIVILEGES`) | |
+
+**Cách làm:**
+- **Role tạo bằng `CREATE ROLE ... NOLOGIN` bọc `IF NOT EXISTS`.** Role dùng chung cho cả server, mà mỗi lần `migrate dev` Prisma chạy lại mọi migration trên một CSDL tạm.
+- **Cấp `USAGE ON SCHEMA public` cho cả 4 role.** `prisma migrate reset` tạo lại schema `public` mà không cấp quyền này cho mọi người như schema mặc định, thiếu nó thì role không thấy bảng nào.
+- **Quyền theo cột:** `GRANT SELECT (customer_id, full_name, phone, loyalty_points) ON customer`, `GRANT UPDATE (printed_at, printed_by, checked_in_at, checked_in_by) ON ticket`. Nhân viên chạy `SELECT * FROM customer` bị chặn vì `*` gồm cả cột không được cấp.
+- **Tiền và điểm chỉ đổi qua thủ tục.** `sp_pay_booking`, `sp_cancel_showtime`, `sp_expire_pending_bookings` đổi sang `SECURITY DEFINER` (chạy bằng quyền của chủ thủ tục), kèm `SET search_path = public` để người gọi không chèn được bảng giả cùng tên. Role chỉ cần `EXECUTE`, không ai có quyền `UPDATE` thẳng lên `payment` hay `customer.loyalty_points` (trừ admin).
+- **Thu quyền gọi thủ tục mặc định.** PostgreSQL cho mọi người (`PUBLIC`) gọi mọi function, procedure, nên `REVOKE EXECUTE ... FROM PUBLIC` ở 5 thủ tục đọc đơn hoặc đổi tiền, điểm, trạng thái, rồi cấp lại đúng role.
+- **`fn_check_showtime` (trigger của suất chiếu) cũng `SECURITY DEFINER`.** Trigger khoá dòng phòng bằng `FOR UPDATE`, việc này cần quyền `UPDATE` trên `room` mà quản lý không có.
+
+**Thử:** [backend/sql/tests/db_roles.sql](../backend/sql/tests/db_roles.sql) dùng `SET ROLE` sang từng role, thử 45 việc (được làm và bị cấm), ví dụ nhân viên bán một đơn ở quầy rồi trả tiền mặt qua `sp_pay_booking` được, sửa thẳng `payment` bị chặn.
+
+**Cấp tài khoản đăng nhập cho người thật** (không đặt trong migration vì có mật khẩu):
+```sql
+CREATE ROLE quanly_bk LOGIN PASSWORD '...' IN ROLE cinema_manager;
+```

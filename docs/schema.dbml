@@ -228,7 +228,7 @@ Table booking [headercolor: #1565C0] {
     showtime_id
     customer_id
     voucher_id
-    created_at
+    created_at [name: 'booking_pending_created_at_idx', note: 'Index một phần WHERE status = pending cho job dọn đơn, viết tay trong migration']
   }
 
   checks {

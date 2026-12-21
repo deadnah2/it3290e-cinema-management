@@ -1,6 +1,6 @@
 # API cho web
 
-File này đủ để làm web mà không cần đọc code backend. Các API khác chưa làm, file sẽ được cập nhật khi có thêm.
+File này đủ để làm web mà không cần đọc code backend. Có đủ mọi API backend đang có (44 API), backend thêm API nào thì file cập nhật theo.
 
 ## 1. Quy ước chung
 
@@ -144,9 +144,26 @@ Công khai.
 
 `hotline` có thể `null`.
 
-### `GET /cinemas/:id`: một rạp
+### `GET /cinemas/:id`: một rạp, kèm các phòng
 
-`data` là một rạp, giống một phần tử ở trên.
+`data` là một rạp như một phần tử ở trên, thêm `rooms` là các phòng của rạp. Ví dụ thật `GET /cinemas/1`:
+```json
+{
+  "cinemaId": 1,
+  "name": "CinemaX Bách Khoa",
+  "address": "1 Đại Cồ Việt, Hai Bà Trưng",
+  "city": "Hà Nội",
+  "hotline": "0243868001",
+  "rooms": [
+    { "roomId": 1, "name": "P1", "roomType": "2D" },
+    { "roomId": 2, "name": "P2", "roomType": "3D" },
+    { "roomId": 3, "name": "P3", "roomType": "IMAX" }
+  ]
+}
+```
+
+- `roomType` là định dạng cao nhất phòng chiếu được, theo thứ tự `2D` < `3D` < `IMAX`. Phòng 3D chiếu được 2D và 3D, phòng IMAX chiếu được cả ba
+- Form thêm suất chiếu (mục 11) lấy phòng ở đây, rồi chỉ cho chọn `format` không vượt `roomType` của phòng đã chọn
 
 - **404:** "Không tìm thấy dữ liệu"
 - **400:** `id` không phải số
@@ -800,7 +817,7 @@ Ví dụ `GET /manage/showtimes?from=2026-12-26&to=2026-12-26` với token quả
 | Trường | Bắt buộc | Ý nghĩa |
 |---|---|---|
 | `movieId` | có | Phim, lấy từ `GET /movies` |
-| `roomId` | có | Phòng, lấy từ `GET /cinemas/:id`. `manager` chỉ chọn được phòng rạp mình |
+| `roomId` | có | Phòng, lấy từ `rooms` của `GET /cinemas/:id`. `manager` chỉ chọn được phòng rạp mình (`cinemaId` trong token) |
 | `startTime` | có | Ngày giờ có múi giờ, phải sau thời điểm hiện tại |
 | `format` | có | `2D`, `3D`, `IMAX`. Phòng chiếu được định dạng thấp hơn loại phòng: phòng IMAX chiếu được cả 3, phòng 3D chiếu được 2D và 3D, phòng 2D chỉ chiếu 2D |
 | `languageVersion` | có | `subtitle` hoặc `dubbed` |
