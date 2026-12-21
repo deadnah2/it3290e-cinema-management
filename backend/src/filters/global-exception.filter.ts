@@ -53,11 +53,16 @@ const DB_ERROR_REPLY: Record<string, TReply> = {
 // Mã RAISE theo cùng quy ước với lỗi service ném ra: không có 404, rạp khác 403, đã đổi trạng thái 409
 const RAISE_REPLY: Partial<Record<string, TReply>> = {
   TICKET_NOT_FOUND: NOT_FOUND,
+  SHOWTIME_NOT_FOUND: NOT_FOUND,
   WRONG_CINEMA: FORBIDDEN,
   BOOKING_EXPIRED: CONFLICT,
   BOOKING_NOT_PENDING: CONFLICT,
   SHOWTIME_CANCELLED: CONFLICT,
   ALREADY_CHECKED_IN: CONFLICT,
+  SHOWTIME_OVERLAP: CONFLICT,
+  SHOWTIME_HAS_TICKETS: CONFLICT,
+  ALREADY_CANCELLED: CONFLICT,
+  SHOWTIME_ENDED: CONFLICT,
 };
 
 // Câu báo tiếng Việt cho CHECK mà dữ liệu gửi lên chạm tới được, CHECK khác giữ câu gốc của PostgreSQL

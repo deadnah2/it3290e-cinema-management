@@ -602,7 +602,7 @@ Công khai, máy không cần đăng nhập. Khách nhập mã đặt vé, đơn
 
 ## 11. Quản lý
 
-Chỉ `admin`, token khác ra 403. Lỗi vi phạm ràng buộc của bảng trả 400 kèm câu tiếng Việt (ví dụ "Ngày kết thúc phải sau ngày bắt đầu").
+Đồ ăn, mã giảm giá, phim: chỉ `admin`. Suất chiếu: `manager` (chỉ rạp mình) và `admin` (mọi rạp). Token khác ra 403. Lỗi vi phạm ràng buộc của bảng trả 400 kèm câu tiếng Việt (ví dụ "Ngày kết thúc phải sau ngày bắt đầu").
 
 ### Đồ ăn
 
@@ -729,12 +729,140 @@ Body `POST`:
 ```
 
 **`PATCH`:** gửi trường nào sửa trường đó. Gửi `genreIds` thì **thay toàn bộ** thể loại bằng danh sách mới. Phim đã có suất chiếu thì:
-- Đổi `durationMin`: giờ kết thúc của mọi suất (trừ suất đã huỷ) được tính lại. Dài hơn mà đè lên suất sau trong cùng phòng thì 400 `SHOWTIME_OVERLAP: Phòng P3 đã có suất từ 23:15 07/12 đến 02:00 08/12` (suất bị đè, có thể là suất đã chiếu), phim giữ nguyên
+- Đổi `durationMin`: giờ kết thúc của mọi suất (trừ suất đã huỷ) được tính lại. Dài hơn mà đè lên suất sau trong cùng phòng thì 409 `SHOWTIME_OVERLAP: Phòng P3 đã có suất từ 23:15 07/12 đến 02:00 08/12` (suất bị đè, có thể là suất đã chiếu), phim giữ nguyên
 - Đổi `releaseDate`: có suất chiếu trước ngày mới thì 400 `BEFORE_RELEASE: Phim khởi chiếu ngày 10/12/2026`. Dời sớm hơn, hoặc dời trễ mà vẫn trước suất sớm nhất thì được
 - Gửi lại đúng thời lượng, ngày cũ (form sửa gửi cả form) thì không kiểm gì thêm
 
 **`DELETE`:** chỉ xoá được phim chưa có suất chiếu, `data` là `null`.
 
-- **400:** sai dạng, "Có thể loại không tồn tại", `SHOWTIME_OVERLAP`, `BEFORE_RELEASE`
+- **400:** sai dạng, "Có thể loại không tồn tại", `BEFORE_RELEASE`
 - **404:** không có phim
-- **409:** "Phim đã có suất chiếu, không xoá được"
+- **409:** `SHOWTIME_OVERLAP`, "Phim đã có suất chiếu, không xoá được"
+
+### Suất chiếu: `GET /manage/showtimes`, `POST /showtimes`, `PATCH /showtimes/:id`, `POST /showtimes/:id/cancel`
+
+`manager` chỉ thấy và chỉ sửa suất của rạp mình. `admin` làm được mọi rạp.
+
+**Một suất** (cả 4 API trả cùng dạng này, `GET` trả mảng), ví dụ thật:
+```json
+{
+  "showtimeId": 573,
+  "startTime": "2026-12-26T15:00:00.000Z",
+  "endTime": "2026-12-26T17:07:00.000Z",
+  "format": "2D",
+  "languageVersion": "subtitle",
+  "basePrice": 90000,
+  "status": "scheduled",
+  "movieId": 2,
+  "title": "Mùa Hè Ở Hội An",
+  "roomId": 1,
+  "roomName": "P1",
+  "cinemaId": 1,
+  "cinemaName": "CinemaX Bách Khoa",
+  "ticketCount": 0
+}
+```
+
+- `startTime`, `endTime` là giờ UTC: ví dụ trên là 22:00 ngày 26/12 đến 00:07 ngày 27/12 giờ Việt Nam
+- `endTime` do DB tự tính: giờ bắt đầu + thời lượng phim + 15 phút dọn phòng. Web không gửi `endTime`
+- `format`: `2D`, `3D`, `IMAX`. `languageVersion`: `subtitle`, `dubbed`
+- `status`: `scheduled` (đang mở bán), `cancelled` (đã huỷ)
+- `ticketCount`: số vé đã giữ hoặc đã bán. Lớn hơn 0 thì không đổi được phòng, giờ, phim, định dạng (vẫn đổi được giá và ngôn ngữ). Web nên khoá các ô đó
+
+#### `GET /manage/showtimes`: danh sách suất trong một khoảng ngày
+
+| Tham số | Bắt buộc | Ý nghĩa |
+|---|---|---|
+| `from` | có | Từ ngày, giờ Việt Nam, `YYYY-MM-DD` |
+| `to` | có | Đến hết ngày này, `YYYY-MM-DD`. Xem một ngày thì `from` = `to` |
+| `cinemaId` | không | Chỉ `admin` dùng để lọc rạp. `manager` gửi cũng bị bỏ qua, luôn ra rạp mình |
+| `status` | không | `scheduled` hoặc `cancelled`. Bỏ trống là cả hai |
+
+Khác `GET /showtimes` của khách: có cả suất đã chiếu, suất đã huỷ, và trả mảng phẳng (không chia theo rạp). Sắp theo giờ bắt đầu, cùng giờ thì theo phòng.
+
+Ví dụ `GET /manage/showtimes?from=2026-12-26&to=2026-12-26` với token quản lý Bách Khoa: 13 suất của rạp Bách Khoa. Cùng câu đó với token admin: 27 suất của cả hai rạp.
+
+- **400:** thiếu `from` hoặc `to`, sai dạng, `status` sai
+
+#### `POST /showtimes`: thêm suất
+
+```json
+{
+  "movieId": 2,
+  "roomId": 1,
+  "startTime": "2026-12-26T22:00:00+07:00",
+  "format": "2D",
+  "languageVersion": "subtitle",
+  "basePrice": 90000
+}
+```
+
+| Trường | Bắt buộc | Ý nghĩa |
+|---|---|---|
+| `movieId` | có | Phim, lấy từ `GET /movies` |
+| `roomId` | có | Phòng, lấy từ `GET /cinemas/:id`. `manager` chỉ chọn được phòng rạp mình |
+| `startTime` | có | Ngày giờ có múi giờ, phải sau thời điểm hiện tại |
+| `format` | có | `2D`, `3D`, `IMAX`. Phòng chiếu được định dạng thấp hơn loại phòng: phòng IMAX chiếu được cả 3, phòng 3D chiếu được 2D và 3D, phòng 2D chỉ chiếu 2D |
+| `languageVersion` | có | `subtitle` hoặc `dubbed` |
+| `basePrice` | có | Giá gốc của suất, từ 1 |
+
+Trả 201 với suất vừa tạo theo dạng ở trên.
+
+#### `PATCH /showtimes/:id`: sửa suất
+
+Gửi trường nào sửa trường đó, cùng các trường như `POST`. Giờ kết thúc được tính lại theo giờ bắt đầu, phim mới. Ví dụ đổi suất 573 ở trên:
+```json
+{ "startTime": "2026-12-26T22:15:00+07:00", "basePrice": 95000 }
+```
+trả `startTime` `2026-12-26T15:15:00.000Z`, `endTime` `2026-12-26T17:22:00.000Z`, `basePrice` 95000.
+
+- Đổi giá chỉ áp cho vé giữ sau đó, vé đã giữ hoặc đã bán giữ giá cũ
+- Suất đã có vé (`ticketCount` > 0) mà đổi `roomId`, `startTime`, `movieId` hoặc `format` thì 409 `SHOWTIME_HAS_TICKETS`
+
+#### `POST /showtimes/:id/cancel`: huỷ suất
+
+Không có body. Một lần gọi làm hết:
+- Suất chuyển `cancelled`, biến khỏi `GET /showtimes` của khách
+- Đơn đã thanh toán: đơn thành `cancelled`, tiền thành `refunded`, khách được trả lại điểm đã dùng và bị trừ điểm đã cộng
+- Đơn đang chờ thanh toán: huỷ luôn, ghế được nhả
+
+Trả suất theo dạng ở trên, thêm `cancelledCount` là số đơn bị huỷ theo. Ví dụ thật, huỷ suất 372 có 2 đơn đã trả, 7 vé:
+```json
+{
+  "showtimeId": 372,
+  "startTime": "2026-12-21T13:00:00.000Z",
+  "endTime": "2026-12-21T15:45:00.000Z",
+  "format": "2D",
+  "languageVersion": "dubbed",
+  "basePrice": 100000,
+  "status": "cancelled",
+  "movieId": 5,
+  "title": "Cuộc Chiến Sao Hỏa",
+  "roomId": 2,
+  "roomName": "P2",
+  "cinemaId": 1,
+  "cinemaName": "CinemaX Bách Khoa",
+  "ticketCount": 7,
+  "cancelledCount": 2
+}
+```
+
+`ticketCount` vẫn đếm vé cũ để biết suất từng bán bao nhiêu vé. Suất đang chiếu dở vẫn huỷ được, suất đã kết thúc thì không.
+
+#### Lỗi của 3 API thêm, sửa, huỷ
+
+| HTTP | Câu báo (ví dụ thật) | Khi nào |
+|---|---|---|
+| 400 | `Giờ bắt đầu phải sau thời điểm hiện tại` | `startTime` đã qua |
+| 400 | `FORMAT_NOT_SUPPORTED: Phòng P1 chỉ chiếu được tới 2D` | Định dạng cao hơn loại phòng |
+| 400 | `BEFORE_RELEASE: Phim khởi chiếu ngày 10/12/2026` | Chiếu trước ngày khởi chiếu |
+| 400 | `ROOM_NOT_FOUND: Không có phòng 999`, `MOVIE_NOT_FOUND: Không có phim 999` | Phòng, phim không có |
+| 400 | Lỗi từng trường như mục 1 | Body sai dạng, ví dụ `format` không phải `2D`, `3D`, `IMAX` |
+| 403 | `Phòng của rạp khác, quản lý rạp này không xếp suất được` | `manager` chọn phòng rạp khác |
+| 403 | `Suất của rạp khác, quản lý rạp này không sửa được` | `manager` sửa suất rạp khác |
+| 403 | `WRONG_CINEMA: Suất của rạp khác, nhân viên rạp này không huỷ được` | `manager` huỷ suất rạp khác |
+| 404 | `Không tìm thấy dữ liệu` (sửa), `SHOWTIME_NOT_FOUND: Không có suất 9999` (huỷ) | Không có suất |
+| 409 | `SHOWTIME_OVERLAP: Phòng P1 đã có suất từ 22:00 26/12 đến 00:07 27/12` | Trùng giờ với suất khác cùng phòng (tính cả 15 phút dọn phòng) |
+| 409 | `SHOWTIME_HAS_TICKETS: Suất đã bán vé, không đổi được phòng, giờ, phim, định dạng` | Sửa suất đã có vé |
+| 409 | `ALREADY_CANCELLED: Suất này đã huỷ trước đó` | Huỷ lần hai |
+| 409 | `SHOWTIME_ENDED: Suất đã kết thúc lúc 02:00 21/12` | Huỷ suất đã chiếu xong |
