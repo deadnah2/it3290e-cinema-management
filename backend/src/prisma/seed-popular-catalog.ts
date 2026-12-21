@@ -2,7 +2,6 @@ import { PrismaClient } from '@prisma/client';
 
 import { popularFilms } from './popular-films';
 
-const prisma = new PrismaClient();
 const minute = 60_000;
 const day = 24 * 60 * minute;
 const localOffset = 7 * 60 * minute;
@@ -18,7 +17,7 @@ const screeningTimes = [
   '22:30',
 ];
 
-async function seedPopularCatalog() {
+export async function seedPopularCatalog(prisma: PrismaClient) {
   const now = new Date();
   const dates = Array.from({ length: 7 }, (_, index) =>
     new Date(now.getTime() + localOffset + index * day)
@@ -154,10 +153,13 @@ async function seedPopularCatalog() {
   );
 }
 
-seedPopularCatalog()
-  .then((summary) => console.log('Popular demo catalogue:', summary))
-  .catch((error: unknown) => {
-    console.error(error);
-    process.exitCode = 1;
-  })
-  .finally(() => prisma.$disconnect());
+if (require.main === module) {
+  const prisma = new PrismaClient();
+  seedPopularCatalog(prisma)
+    .then((summary) => console.log('Popular demo catalogue:', summary))
+    .catch((error: unknown) => {
+      console.error(error);
+      process.exitCode = 1;
+    })
+    .finally(() => prisma.$disconnect());
+}
