@@ -1,0 +1,65 @@
+import type { ReportRow } from './models';
+
+const dayMs = 86400000;
+export function addDays(day: string, delta: number) {
+  return new Date(Date.parse(day) + delta * dayMs).toISOString().slice(0, 10);
+}
+export function localTime(iso: string) {
+  return new Date(Date.parse(iso) + 7 * 3600000).toISOString().slice(0, 16);
+}
+export function instant(local: string) {
+  return new Date(local + ':00+07:00').toISOString();
+}
+export function totals(rows: ReportRow[]) {
+  const sum = (key: 'revenue' | 'sold' | 'capacity' | 'admitted' | 'screenings') =>
+    rows.reduce((n, row) => n + row[key], 0);
+  const capacity = sum('capacity'),
+    sold = sum('sold');
+  return {
+    capacity,
+    sold,
+    revenue: Math.round(sum('revenue')),
+    screenings: sum('screenings'),
+    admitted: sum('admitted'),
+    occupancy: capacity ? Math.round((1000 * sold) / capacity) / 10 : 0,
+  };
+}
+export function rankedFilms(rows: ReportRow[]) {
+  const byId = new Map<number, ReportRow[]>();
+  for (const row of rows) {
+    const group = byId.get(row.movieId) ?? [];
+    group.push(row);
+    byId.set(row.movieId, group);
+  }
+  return [...byId.values()]
+    .map((group) => ({ movieId: group[0].movieId, title: group[0].title, ...totals(group) }))
+    .sort((a, b) => b.revenue - a.revenue || b.sold - a.sold);
+}
+export function validateVoucher(
+  start: string,
+  end: string,
+  percent: boolean,
+  value: number,
+  limit: number | null,
+  used: number,
+) {
+  if (end <= start) return 'The end time must be after the start time.';
+  if (percent && value > 100) return 'A percentage discount cannot exceed 100%.';
+  if (limit !== null && limit < used) return 'The limit cannot be lower than the number of redemptions.';
+}
+export function overlaps(
+  shows: { roomId: number; showtimeId: number; startTime: string; endTime: string; status: string }[],
+  room: number,
+  start: number,
+  end: number,
+  id?: number,
+) {
+  return shows.some(
+    (s) =>
+      s.roomId === room &&
+      s.showtimeId !== id &&
+      s.status !== 'cancelled' &&
+      Date.parse(s.startTime) < end &&
+      Date.parse(s.endTime) > start,
+  );
+}
