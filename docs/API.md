@@ -293,7 +293,7 @@ Luồng màn hình: sơ đồ ghế và bắp nước → `POST /bookings` (gi�
 
 ### `POST /bookings`: giữ ghế, tạo đơn chờ thanh toán
 
-Chỉ khách đã đăng nhập (`role = customer`). Token nhân viên ra 403.
+Khách (`customer`) đặt online, hoặc nhân viên, quản lý rạp (`staff`, `manager`) bán ở quầy rạp mình. Token admin ra 403.
 
 ```json
 {
@@ -315,6 +315,7 @@ Chỉ khách đã đăng nhập (`role = customer`). Token nhân viên ra 403.
 | `showtimeId` | có | Suất chiếu |
 | `seats` | có, ít nhất 1 | Mỗi ghế một loại vé (`GET /ticket-types`): người lớn, HSSV, trẻ em |
 | `products` | không | Bắp nước, `quantity` từ 1 |
+| `customerPhone` | không | Chỉ quầy gửi: SĐT thành viên, đơn gắn vào tài khoản khách để khách được cộng điểm và thấy đơn ở "Vé của tôi". Không gửi là khách vãng lai. Khách online gửi thì bị bỏ qua |
 
 Ghế đôi: khách bấm một nửa thì web tự chọn luôn nửa kia (ghế số lẻ n đi cùng n+1 cùng hàng) và gửi cả 2 ghế.
 
@@ -341,14 +342,14 @@ Ghế đôi: khách bấm một nửa thì web tự chọn luôn nửa kia (gh�
 - `price` của vé = giá gốc của suất + phụ thu loại ghế − giảm theo loại vé
 - `subtotal`: tạm tính, **chưa** trừ voucher và điểm. Số phải trả lấy ở màn thanh toán
 - `holdExpiresAt`: hạn giữ ghế (10 phút từ lúc tạo), dùng cho đồng hồ đếm ngược
-- **401:** chưa đăng nhập. **403:** không phải tài khoản khách
-- **400:** `seats` rỗng, một ghế hoặc một món chọn hai lần, ghế không thuộc phòng của suất, ghế đôi thiếu nửa kia ("Ghế đôi H3 phải chọn cùng ghế H4"), loại vé không có, món không có hoặc đã ngừng bán, `quantity` dưới 1, suất đã bắt đầu hoặc đã huỷ (`SHOWTIME_CLOSED: ...`), ghế hỏng (`SEAT_INACTIVE: ...`)
+- **401:** chưa đăng nhập. **403:** admin, hoặc nhân viên bán suất của rạp khác ("Suất của rạp khác, nhân viên rạp này không bán được")
+- **400:** SĐT không có thành viên ("Không có thành viên có SĐT 0999999999") hoặc không đủ 10 chữ số, `seats` rỗng, một ghế hoặc một món chọn hai lần, ghế không thuộc phòng của suất, ghế đôi thiếu nửa kia ("Ghế đôi H3 phải chọn cùng ghế H4"), loại vé không có, món không có hoặc đã ngừng bán, `quantity` dưới 1, suất đã bắt đầu hoặc đã huỷ (`SHOWTIME_CLOSED: ...`), ghế hỏng (`SEAT_INACTIVE: ...`)
 - **404:** không có suất
 - **409:** "Ghế vừa có người đặt, vui lòng chọn ghế khác": tải lại sơ đồ ghế cho khách chọn lại
 
 ### `GET /bookings/:id/quote`: báo giá trước khi thanh toán
 
-Chỉ khách, chỉ đơn của chính mình. API này chỉ tính, không lưu gì: web gọi lại mỗi lần khách đổi mã giảm giá hoặc số điểm, rồi hiện số tiền phải trả.
+Khách: chỉ đơn online của mình. Nhân viên, quản lý: chỉ đơn bán ở quầy của rạp mình (ai trong rạp thu tiền cũng được, không cần là người bán). API này chỉ tính, không lưu gì: web gọi lại mỗi lần khách đổi mã giảm giá hoặc số điểm, rồi hiện số tiền phải trả.
 
 | Tham số (query) | Bắt buộc | Ý nghĩa |
 |---|---|---|
@@ -375,19 +376,20 @@ Ví dụ thật: đơn có vé người lớn 105.000, vé HSSV 90.000, 1 bắp 
 - `discountAmount`: số tiền mã giảm giá trừ đi
 - `totalAmount`: số tiền phải trả = `ticketAmount + productAmount − discountAmount − pointsUsed × 1000`
 - `pointsEarned`: điểm được cộng sau khi thanh toán (5% `totalAmount`, mỗi 1.000đ một điểm, bỏ phần lẻ)
-- **401:** chưa đăng nhập. **403:** không phải tài khoản khách
-- **404:** không có đơn, hoặc đơn của người khác
+- **401:** chưa đăng nhập. **403:** admin
+- **404:** không có đơn, hoặc đơn ngoài quyền: khách xem đơn người khác hay đơn quầy (kể cả đơn quầy gắn SĐT của mình), nhân viên xem đơn online hay đơn của rạp khác
 - **400:** `points` không phải số nguyên, hoặc một trong các lỗi dưới. Hiện thẳng câu báo cho khách
   - `VOUCHER_INVALID`: không có mã, hoặc mã hết hạn hay chưa tới ngày dùng
   - `VOUCHER_MIN_ORDER`: đơn chưa đủ giá trị tối thiểu của mã ("Mã TRU50K chỉ dùng cho đơn từ 200.000đ")
   - `VOUCHER_USED_UP`: mã hết lượt dùng
   - `POINTS_INVALID`: số điểm âm
+  - `POINTS_NOT_ALLOWED`: đơn bán ở quầy không được dùng điểm, vì ở quầy không xác minh được chủ tài khoản (vẫn được cộng điểm)
   - `POINTS_NOT_ENOUGH`: dùng nhiều hơn số điểm đang có ("Khách chỉ có 141 điểm")
   - `POINTS_EXCEED_TOTAL`: số điểm quy ra tiền vượt số tiền còn lại sau giảm giá ("Đơn này dùng tối đa 105 điểm")
 
 ### `POST /bookings/:id/pay`: thanh toán
 
-Chỉ khách, chỉ đơn của chính mình, trong 10 phút giữ ghế. Thẻ và ví là giả lập: server coi như trả thành công ngay và tự sinh mã giao dịch.
+Cùng quyền như báo giá, trong 10 phút giữ ghế. Thẻ và ví là giả lập: server coi như trả thành công ngay và tự sinh mã giao dịch. Tiền mặt ở quầy không có mã giao dịch.
 
 ```json
 { "method": "card", "voucherCode": "GIAM10", "points": 30 }
@@ -395,7 +397,7 @@ Chỉ khách, chỉ đơn của chính mình, trong 10 phút giữ ghế. Thẻ 
 
 | Trường | Bắt buộc | Ý nghĩa |
 |---|---|---|
-| `method` | có | `card` hoặc `e_wallet` |
+| `method` | có | Khách online: `card` hoặc `e_wallet`. Quầy: `cash` hoặc `card` |
 | `voucherCode` | không | Như báo giá |
 | `points` | không, mặc định 0 | Như báo giá |
 
@@ -417,8 +419,8 @@ Gửi đúng mã và số điểm khách vừa xem ở báo giá. Server tính l
 - Điểm của khách đổi ngay: trừ `pointsUsed`, cộng `pointsEarned` (ví dụ trên: 141 → 120)
 - Đơn 0đ (mã giảm giá hoặc điểm trả hết) vẫn thành `paid`
 - Trả xong thì chuyển sang màn vé của tôi bằng `bookingCode`
-- **401:** chưa đăng nhập. **403:** không phải tài khoản khách. **404:** không có đơn, hoặc đơn của người khác
-- **400:** `method` khác `card`, `e_wallet`, hoặc lỗi mã giảm giá, điểm như báo giá. Khách ở lại màn thanh toán sửa rồi gửi lại
+- **401:** chưa đăng nhập. **403:** admin. **404:** như báo giá
+- **400:** khách trả tiền mặt ("Thanh toán online chỉ dùng thẻ hoặc ví"), quầy trả bằng ví ("Tại quầy chỉ nhận tiền mặt hoặc thẻ"), hoặc lỗi mã giảm giá, điểm như báo giá. Khách ở lại màn thanh toán sửa rồi gửi lại
 - **409:** đơn không trả được nữa, web rời màn thanh toán
   - `BOOKING_EXPIRED`: quá 10 phút giữ ghế, về sơ đồ ghế chọn lại
   - `BOOKING_NOT_PENDING`: đơn đã thanh toán rồi (ví dụ bấm hai lần), sang màn vé của tôi
@@ -430,7 +432,7 @@ Chỉ khách đã đăng nhập (`role = customer`). Token nhân viên ra 403.
 
 ### `GET /me/bookings`: danh sách đơn đã trả
 
-Chỉ có đơn đã thanh toán, kể cả đơn đã trả rồi bị rạp huỷ suất (`cancelled`, đã hoàn tiền). Không có đơn đang chờ thanh toán và đơn hết hạn chưa trả. Đơn mới tạo đứng đầu.
+Chỉ có đơn đã thanh toán, kể cả đơn đã trả rồi bị rạp huỷ suất (`cancelled`, đã hoàn tiền), và đơn mua ở quầy có đọc SĐT của khách. Không có đơn đang chờ thanh toán và đơn hết hạn chưa trả. Đơn mới tạo đứng đầu.
 
 `data` trả về (200, ví dụ thật, rút gọn còn 2 đơn):
 ```json

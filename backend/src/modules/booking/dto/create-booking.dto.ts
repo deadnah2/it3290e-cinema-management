@@ -6,6 +6,7 @@ import {
   IsArray,
   IsInt,
   IsOptional,
+  Matches,
   Min,
   ValidateNested,
 } from 'class-validator';
@@ -49,4 +50,12 @@ export class CreateBookingDto {
   @ValidateNested({ each: true })
   @Type(() => BookingProductDto)
   products?: BookingProductDto[];
+
+  @ApiPropertyOptional({
+    example: '0912000001',
+    description: 'Chỉ nhân viên gửi: SĐT thành viên để khách được cộng điểm',
+  })
+  @IsOptional()
+  @Matches(/^[0-9]{10}$/, { message: 'customerPhone phải gồm đúng 10 chữ số' })
+  customerPhone?: string;
 }

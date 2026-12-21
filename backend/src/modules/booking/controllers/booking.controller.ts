@@ -33,35 +33,40 @@ export class BookingController {
   constructor(private readonly bookingService: BookingService) {}
 
   @Post('')
-  @Roles('customer')
-  @ApiOperation({ summary: 'Khách giữ ghế, tạo đơn chờ thanh toán' })
+  @Roles('customer', 'staff', 'manager')
+  @ApiOperation({
+    summary: 'Giữ ghế, tạo đơn chờ thanh toán (khách online hoặc quầy)',
+  })
   createBooking(
     @CurrentUser() user: IJwtPayload,
     @Body() body: CreateBookingDto,
   ) {
-    return this.bookingService.createBooking(user.sub, body);
+    return this.bookingService.createBooking(user, body);
   }
 
   @Get(':id/quote')
-  @Roles('customer')
+  @Roles('customer', 'staff', 'manager')
   @ApiOperation({ summary: 'Báo giá đơn sau khi áp mã giảm giá và dùng điểm' })
   getQuote(
     @CurrentUser() user: IJwtPayload,
     @Param('id', ParseIntPipe) id: number,
     @Query() query: GetQuoteDto,
   ) {
-    return this.bookingService.getQuote(user.sub, id, query);
+    return this.bookingService.getQuote(user, id, query);
   }
 
   @Post(':id/pay')
-  @Roles('customer')
+  @Roles('customer', 'staff', 'manager')
   @HttpCode(HttpStatus.OK)
-  @ApiOperation({ summary: 'Khách thanh toán đơn bằng thẻ hoặc ví (giả lập)' })
+  @ApiOperation({
+    summary:
+      'Thanh toán đơn: khách online thẻ hoặc ví (giả lập), quầy tiền mặt hoặc thẻ',
+  })
   payBooking(
     @CurrentUser() user: IJwtPayload,
     @Param('id', ParseIntPipe) id: number,
     @Body() body: PayBookingDto,
   ) {
-    return this.bookingService.payBooking(user.sub, id, body);
+    return this.bookingService.payBooking(user, id, body);
   }
 }

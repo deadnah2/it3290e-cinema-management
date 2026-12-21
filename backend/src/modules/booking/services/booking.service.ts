@@ -1,12 +1,15 @@
 import { Injectable } from '@nestjs/common';
 
-import { Prisma } from '@prisma/client';
+import { PaymentMethod, Prisma } from '@prisma/client';
 import { randomInt } from 'crypto';
 
 import {
   CBadRequestException,
   CConflictException,
+  CForbiddenException,
 } from '@shared/custom-http-exception';
+
+import { IJwtPayload } from '@modules/auth/interfaces/jwt-payload.interface';
 
 import { PrismaService } from '@src/prisma/prisma.service';
 
@@ -21,11 +24,15 @@ const makeCode = (length: number) =>
     '',
   );
 
+// Khách trả online bằng thẻ hoặc ví, quầy nhận tiền mặt hoặc thẻ
+const ONLINE_METHODS: PaymentMethod[] = ['card', 'e_wallet'];
+const COUNTER_METHODS: PaymentMethod[] = ['cash', 'card'];
+
 @Injectable()
 export class BookingService {
   constructor(private readonly prisma: PrismaService) {}
 
-  async createBooking(customerId: number, dto: CreateBookingDto) {
+  async createBooking(user: IJwtPayload, dto: CreateBookingDto) {
     const products = dto.products ?? [];
     const seatIds = dto.seats.map((item) => item.seatId);
     const productIds = products.map((item) => item.productId);
@@ -45,7 +52,34 @@ export class BookingService {
     // Không có suất thì findUniqueOrThrow ném lỗi, bộ lọc lỗi trả 404
     const showtime = await this.prisma.showtime.findUniqueOrThrow({
       where: { showtimeId: dto.showtimeId },
+      include: { room: true },
     });
+
+    // Khách tự đặt online; nhân viên chỉ bán ở rạp mình, khách thành viên đọc SĐT để được cộng điểm
+    let customerId: number | null = user.sub;
+    let employeeId: number | null = null;
+    if (user.role !== 'customer') {
+      if (showtime.room.cinemaId !== user.cinemaId) {
+        throw new CForbiddenException(
+          BookingService.name,
+          'Suất của rạp khác, nhân viên rạp này không bán được',
+        );
+      }
+      customerId = null;
+      employeeId = user.sub;
+      if (dto.customerPhone) {
+        const customer = await this.prisma.customer.findUnique({
+          where: { phone: dto.customerPhone },
+        });
+        if (!customer) {
+          throw new CBadRequestException(
+            BookingService.name,
+            `Không có thành viên có SĐT ${dto.customerPhone}`,
+          );
+        }
+        customerId = customer.customerId;
+      }
+    }
 
     // Ghế phải thuộc phòng chiếu của suất, kèm loại ghế để biết phụ thu
     const seats = await this.prisma.seat.findMany({
@@ -129,6 +163,7 @@ export class BookingService {
             bookingCode: makeCode(8),
             showtimeId: showtime.showtimeId,
             customerId,
+            employeeId,
             tickets: { createMany: { data: tickets } },
             bookingProducts: { createMany: { data: bookingProducts } },
           },
@@ -179,9 +214,9 @@ export class BookingService {
     }
   }
 
-  async getQuote(customerId: number, bookingId: number, query: GetQuoteDto) {
+  async getQuote(user: IJwtPayload, bookingId: number, query: GetQuoteDto) {
     await this.prisma.booking.findFirstOrThrow({
-      where: { bookingId, customerId },
+      where: this.buildOwnBookingWhere(user, bookingId),
     });
 
     // fn_quote_booking chỉ tính, không ghi gì; sai mã hay sai điểm thì RAISE, bộ lọc lỗi trả 400
@@ -203,19 +238,29 @@ export class BookingService {
     return quote;
   }
 
-  async payBooking(customerId: number, bookingId: number, dto: PayBookingDto) {
+  async payBooking(user: IJwtPayload, bookingId: number, dto: PayBookingDto) {
+    const isCustomer = user.role === 'customer';
+    if (!(isCustomer ? ONLINE_METHODS : COUNTER_METHODS).includes(dto.method)) {
+      throw new CBadRequestException(
+        BookingService.name,
+        isCustomer
+          ? 'Thanh toán online chỉ dùng thẻ hoặc ví'
+          : 'Tại quầy chỉ nhận tiền mặt hoặc thẻ',
+      );
+    }
+
     await this.prisma.booking.findFirstOrThrow({
-      where: { bookingId, customerId },
+      where: this.buildOwnBookingWhere(user, bookingId),
     });
 
-    // Thanh toán online là giả lập, mã giao dịch do server sinh giống dữ liệu mẫu
+    // Thẻ và ví là giả lập, mã giao dịch do server sinh giống dữ liệu mẫu; tiền mặt không có mã
     await this.prisma.$executeRaw`
       CALL sp_pay_booking(
         ${bookingId}::int,
         ${dto.method}::payment_method,
         ${dto.voucherCode ?? null}::varchar,
         ${dto.points ?? 0}::int,
-        ${`TX${makeCode(12)}`}::varchar
+        ${dto.method === 'cash' ? null : `TX${makeCode(12)}`}::varchar
       )
     `;
 
@@ -317,5 +362,21 @@ export class BookingService {
         },
       },
     });
+  }
+
+  // Khách chỉ đơn online của mình
+  // Nhân viên chỉ đơn bán ở quầy của rạp mình, không đụng đơn online vì sẽ tiêu điểm của khách
+  private buildOwnBookingWhere(
+    user: IJwtPayload,
+    bookingId: number,
+  ): Prisma.BookingWhereInput {
+    if (user.role === 'customer') {
+      return { bookingId, customerId: user.sub, employeeId: null };
+    }
+    return {
+      bookingId,
+      employeeId: { not: null },
+      showtime: { room: { cinemaId: user.cinemaId! } }, //EXISTS
+    };
   }
 }
