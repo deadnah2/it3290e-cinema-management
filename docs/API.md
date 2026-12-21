@@ -866,3 +866,66 @@ Trả suất theo dạng ở trên, thêm `cancelledCount` là số đơn bị h
 | 409 | `SHOWTIME_HAS_TICKETS: Suất đã bán vé, không đổi được phòng, giờ, phim, định dạng` | Sửa suất đã có vé |
 | 409 | `ALREADY_CANCELLED: Suất này đã huỷ trước đó` | Huỷ lần hai |
 | 409 | `SHOWTIME_ENDED: Suất đã kết thúc lúc 02:00 21/12` | Huỷ suất đã chiếu xong |
+
+## 12. Báo cáo
+
+`manager` và `admin`, token khác ra 403. Chỉ đọc, không sửa dữ liệu.
+
+**Tham số chung của mọi báo cáo:**
+
+| Tham số | Bắt buộc | Ý nghĩa |
+|---|---|---|
+| `from` | có | Từ ngày, giờ Việt Nam, `YYYY-MM-DD` |
+| `to` | có | Đến hết ngày này, `YYYY-MM-DD`. Xem một ngày thì `from` = `to` |
+| `cinemaId` | không | Chỉ `admin` dùng. Bỏ trống là cộng chung mọi rạp. `manager` gửi cũng bị bỏ qua, luôn ra rạp mình |
+
+**Quy ước chung:**
+- Chỉ tính đơn đã thanh toán. Đơn chờ, đơn hết hạn, đơn bị huỷ (kể cả đơn đã hoàn tiền vì rạp huỷ suất) không tính
+- Ngày là **ngày chiếu**, không phải ngày đặt: khách đặt hôm 05/12 cho suất 08/12 thì tính vào 08/12
+- Tiền là số nguyên VND
+
+### `GET /reports/revenue`: doanh thu theo ngày hoặc tháng
+
+Thêm tham số `groupBy` (bắt buộc): `day` hoặc `month`.
+
+`data` là mảng, **mỗi ngày (hoặc tháng) trong khoảng một dòng, kể cả ngày không bán được gì** (mọi số bằng 0), sắp theo thời gian. Vẽ biểu đồ dùng thẳng được, không phải tự điền ngày trống.
+
+Ví dụ thật `GET /reports/revenue?from=2026-12-06&to=2026-12-08&groupBy=day`, token quản lý Bách Khoa:
+```json
+[
+  { "period": "2026-12-06", "bookingCount": 0, "ticketCount": 0, "ticketRevenue": 0, "productRevenue": 0, "totalRevenue": 0 },
+  { "period": "2026-12-07", "bookingCount": 1, "ticketCount": 4, "ticketRevenue": 330000, "productRevenue": 170000, "totalRevenue": 500000 },
+  { "period": "2026-12-08", "bookingCount": 5, "ticketCount": 14, "ticketRevenue": 1290000, "productRevenue": 455000, "totalRevenue": 1745000 }
+]
+```
+
+| Trường | Ý nghĩa |
+|---|---|
+| `period` | `YYYY-MM-DD` khi `groupBy=day`, `YYYY-MM` khi `groupBy=month` |
+| `bookingCount` | Số đơn đã thanh toán |
+| `ticketCount` | Số vé của các đơn đó |
+| `ticketRevenue` | Tiền thực thu từ vé |
+| `productRevenue` | Tiền thực thu từ đồ ăn |
+| `totalRevenue` | Tổng khách đã trả = `ticketRevenue` + `productRevenue` |
+
+- Tiền vé, tiền đồ ăn đều **đã trừ** mã giảm giá và điểm. Mã, điểm giảm trên cả đơn nên được chia cho vé và đồ ăn theo tỉ lệ giá gốc. Ví dụ đơn vé 110.000 + đồ ăn 140.000, giảm 50.000, khách trả 200.000 (80%): vé 88.000, đồ ăn 112.000
+- `groupBy=month`: tháng đầu và tháng cuối chỉ tính những ngày nằm trong `from`, `to`. Ví dụ `from=2026-12-15&to=2027-02-10` ra 3 dòng `2026-12` (chỉ từ 15/12), `2027-01`, `2027-02` (chỉ tới 10/02)
+- `from` sau `to` thì `data` là `[]`
+- **400:** thiếu `from`, `to` hoặc `groupBy`, sai dạng, `groupBy` không phải `day`, `month`
+
+### `GET /reports/top-products`: đồ ăn bán chạy
+
+Chỉ có tham số chung. `data` là mảng món đã bán được trong khoảng, sắp theo số lượng giảm dần (bằng nhau thì theo tiền). Món không bán được lượt nào thì không có trong mảng.
+
+Ví dụ thật `GET /reports/top-products?from=2026-12-01&to=2026-12-31`, token quản lý Bách Khoa (rút gọn):
+```json
+[
+  { "productId": 4, "name": "Nước suối", "category": "drink", "quantity": 17, "amount": 340000 },
+  { "productId": 3, "name": "Coca-Cola", "category": "drink", "quantity": 8, "amount": 240000 },
+  { "productId": 5, "name": "Combo 1 bắp 1 nước", "category": "combo", "quantity": 7, "amount": 455000 }
+]
+```
+
+- `quantity`: tổng số phần đã bán
+- `amount`: tiền theo giá lúc bán, **chưa trừ** mã giảm giá và điểm. Vì vậy tổng `amount` có thể lớn hơn `productRevenue` của `/reports/revenue` cùng khoảng
+- **400:** thiếu `from`, `to`, sai dạng

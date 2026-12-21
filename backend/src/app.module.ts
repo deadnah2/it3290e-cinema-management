@@ -10,6 +10,7 @@ import { BookingModule } from '@modules/booking/booking.module';
 import { CatalogModule } from '@modules/catalog/catalog.module';
 import { CinemaModule } from '@modules/cinema/cinema.module';
 import { MovieModule } from '@modules/movie/movie.module';
+import { ReportModule } from '@modules/report/report.module';
 import { ShowtimeModule } from '@modules/showtime/showtime.module';
 import { TicketModule } from '@modules/ticket/ticket.module';
 import { VoucherModule } from '@modules/voucher/voucher.module';
@@ -29,6 +30,7 @@ import { PrismaModule } from '@src/prisma/prisma.module';
     BookingModule,
     TicketModule,
     VoucherModule,
+    ReportModule,
   ],
 })
 export class AppModule {}
