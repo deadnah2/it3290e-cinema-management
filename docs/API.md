@@ -929,3 +929,75 @@ Ví dụ thật `GET /reports/top-products?from=2026-12-01&to=2026-12-31`, token
 - `quantity`: tổng số phần đã bán
 - `amount`: tiền theo giá lúc bán, **chưa trừ** mã giảm giá và điểm. Vì vậy tổng `amount` có thể lớn hơn `productRevenue` của `/reports/revenue` cùng khoảng
 - **400:** thiếu `from`, `to`, sai dạng
+
+### `GET /reports/occupancy`: tỉ lệ lấp ghế từng suất
+
+Chỉ có tham số chung. `data` là mảng **mọi suất chưa huỷ** có giờ bắt đầu trong khoảng, kể cả suất chưa bán được vé nào và suất chưa chiếu, sắp theo giờ bắt đầu rồi theo phòng.
+
+Ví dụ thật `GET /reports/occupancy?from=2026-12-08&to=2026-12-08`, token quản lý Bách Khoa (13 suất, rút gọn):
+```json
+[
+  {
+    "showtimeId": 27,
+    "startTime": "2026-12-08T02:30:00.000Z",
+    "movieId": 3,
+    "title": "Bóng Ma Nhà Số 7",
+    "cinemaId": 1,
+    "cinemaName": "CinemaX Bách Khoa",
+    "roomName": "P1",
+    "seatCount": 96,
+    "soldCount": 6,
+    "checkedInCount": 4,
+    "occupancyRate": 6.3
+  },
+  { "showtimeId": 35, "roomName": "P3", "seatCount": 140, "soldCount": 0, "checkedInCount": 0, "occupancyRate": 0, "...": "..." }
+]
+```
+
+| Trường | Ý nghĩa |
+|---|---|
+| `seatCount` | Số ghế của phòng, tính cả ghế đang hỏng |
+| `soldCount` | Số vé đã thanh toán |
+| `checkedInCount` | Số vé đã soát vào cửa |
+| `occupancyRate` | `soldCount / seatCount × 100`, phần trăm, làm tròn 1 chữ số |
+
+- **400:** thiếu `from`, `to`, sai dạng
+
+### `GET /reports/top-movies`: phim doanh thu cao nhất
+
+Thêm tham số `limit` (không bắt buộc, từ 1): số phim lấy. Bỏ trống là lấy mọi phim có bán vé.
+
+`data` là mảng phim **có bán vé** trong khoảng, sắp theo doanh thu giảm dần (bằng nhau thì theo số vé). Phim không bán được vé nào thì không có trong mảng.
+
+Ví dụ thật `GET /reports/top-movies?from=2026-12-01&to=2026-12-31&limit=3`, token quản lý Bách Khoa:
+```json
+[
+  { "movieId": 5, "title": "Cuộc Chiến Sao Hỏa", "ticketCount": 24, "revenue": 3040000 },
+  { "movieId": 1, "title": "Biệt Đội Bầu Trời", "ticketCount": 21, "revenue": 2730000 },
+  { "movieId": 4, "title": "Thám Tử Mèo Mun", "ticketCount": 12, "revenue": 1065000 }
+]
+```
+
+- `revenue`: tiền thực thu từ vé của phim, đã trừ giảm giá (cách chia như `ticketRevenue` của `/reports/revenue`)
+- **400:** thiếu `from`, `to`, sai dạng, `limit` nhỏ hơn 1 hoặc không phải số
+
+### `GET /reports/revenue-by-ticket-type`: tiền vé theo loại vé và định dạng
+
+Chỉ có tham số chung. `data` là mảng, **mỗi cặp (loại vé, định dạng) có bán vé một dòng**, sắp theo loại vé rồi định dạng. Muốn xem riêng theo loại vé hoặc riêng theo định dạng thì cộng các dòng lại.
+
+Ví dụ thật `GET /reports/revenue-by-ticket-type?from=2026-12-01&to=2026-12-31`, token quản lý Cầu Giấy:
+```json
+[
+  { "ticketTypeId": 1, "ticketTypeName": "Người lớn", "format": "2D", "ticketCount": 35, "revenue": 3453885 },
+  { "ticketTypeId": 1, "ticketTypeName": "Người lớn", "format": "3D", "ticketCount": 7, "revenue": 805000 },
+  { "ticketTypeId": 1, "ticketTypeName": "Người lớn", "format": "IMAX", "ticketCount": 20, "revenue": 3163881 },
+  { "ticketTypeId": 2, "ticketTypeName": "HSSV", "format": "2D", "ticketCount": 4, "revenue": 348554 },
+  { "ticketTypeId": 2, "ticketTypeName": "HSSV", "format": "IMAX", "ticketCount": 3, "revenue": 426119 },
+  { "ticketTypeId": 3, "ticketTypeName": "Trẻ em", "format": "2D", "ticketCount": 4, "revenue": 350000 },
+  { "ticketTypeId": 3, "ticketTypeName": "Trẻ em", "format": "IMAX", "ticketCount": 2, "revenue": 285000 }
+]
+```
+
+- `revenue`: tiền thực thu, đã trừ giảm giá. Cặp nào không có vé (ví dụ trên: HSSV 3D) thì không có dòng
+- Cộng mọi dòng ra đúng `ticketRevenue`, `ticketCount` của `/reports/revenue` cùng khoảng (ví dụ trên: 8.832.439, 75 vé). Mỗi dòng làm tròn riêng nên đôi khi tổng lệch 1–2 đồng
+- **400:** thiếu `from`, `to`, sai dạng

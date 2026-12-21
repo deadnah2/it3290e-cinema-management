@@ -6,6 +6,7 @@ import { PrismaService } from '@src/prisma/prisma.service';
 
 import { GetReportDto } from '../dto/get-report.dto';
 import { GetRevenueReportDto } from '../dto/get-revenue-report.dto';
+import { GetTopMovieReportDto } from '../dto/get-top-movie-report.dto';
 
 // Mọi báo cáo chỉ tính đơn đã trả và lọc theo giờ chiếu, không theo lúc đặt vé
 @Injectable()
@@ -76,6 +77,73 @@ export class ReportService {
         AND (${cinemaId}::int IS NULL OR r.cinema_id = ${cinemaId})
       GROUP BY p.product_id
       ORDER BY "quantity" DESC, "amount" DESC, p.product_id
+    `;
+  }
+
+  // Mỗi suất chưa huỷ một dòng, tỉ lệ làm tròn 1 chữ số và ép float để JSON ra số
+  getOccupancyReport(user: IJwtPayload, query: GetReportDto) {
+    const { from, to, cinemaId } = this.buildFilter(user, query);
+
+    return this.prisma.$queryRaw<object[]>`
+      SELECT o.showtime_id AS "showtimeId",
+             o.start_time AS "startTime",
+             m.movie_id AS "movieId",
+             m.title,
+             c.cinema_id AS "cinemaId",
+             c.name AS "cinemaName",
+             r.name AS "roomName",
+             o.seat_count AS "seatCount",
+             o.sold_count AS "soldCount",
+             o.checked_in_count AS "checkedInCount",
+             round(o.occupancy_rate, 1)::float AS "occupancyRate"
+      FROM v_showtime_occupancy o
+      JOIN movie m  ON m.movie_id = o.movie_id
+      JOIN room r   ON r.room_id = o.room_id
+      JOIN cinema c ON c.cinema_id = o.cinema_id
+      WHERE o.start_time >= ${from}::timestamptz
+        AND o.start_time < ${to}::timestamptz
+        AND (${cinemaId}::int IS NULL OR o.cinema_id = ${cinemaId})
+      ORDER BY o.start_time, o.room_id
+    `;
+  }
+
+  // LIMIT NULL nghĩa là không giới hạn nên không gửi limit thì ra mọi phim
+  getTopMovieReport(user: IJwtPayload, query: GetTopMovieReportDto) {
+    const { from, to, cinemaId } = this.buildFilter(user, query);
+
+    return this.prisma.$queryRaw<object[]>`
+      SELECT m.movie_id AS "movieId",
+             m.title,
+             count(*)::int AS "ticketCount",
+             round(sum(v.revenue))::bigint AS "revenue"
+      FROM v_ticket_revenue v
+      JOIN movie m ON m.movie_id = v.movie_id
+      WHERE v.start_time >= ${from}::timestamptz
+        AND v.start_time < ${to}::timestamptz
+        AND (${cinemaId}::int IS NULL OR v.cinema_id = ${cinemaId})
+      GROUP BY m.movie_id
+      ORDER BY "revenue" DESC, "ticketCount" DESC, m.movie_id
+      LIMIT ${query.limit ?? null}::int
+    `;
+  }
+
+  // Mỗi cặp loại vé và định dạng một dòng, cộng các dòng ra đúng tiền vé của /reports/revenue
+  getTicketTypeReport(user: IJwtPayload, query: GetReportDto) {
+    const { from, to, cinemaId } = this.buildFilter(user, query);
+
+    return this.prisma.$queryRaw<object[]>`
+      SELECT tt.ticket_type_id AS "ticketTypeId",
+             tt.name AS "ticketTypeName",
+             v.format,
+             count(*)::int AS "ticketCount",
+             round(sum(v.revenue))::bigint AS "revenue"
+      FROM v_ticket_revenue v
+      JOIN ticket_type tt ON tt.ticket_type_id = v.ticket_type_id
+      WHERE v.start_time >= ${from}::timestamptz
+        AND v.start_time < ${to}::timestamptz
+        AND (${cinemaId}::int IS NULL OR v.cinema_id = ${cinemaId})
+      GROUP BY tt.ticket_type_id, v.format
+      ORDER BY tt.ticket_type_id, v.format
     `;
   }
 

@@ -10,6 +10,7 @@ import { TransformResponseInterceptor } from '@src/interceptors/transform-respon
 
 import { GetReportDto } from '../dto/get-report.dto';
 import { GetRevenueReportDto } from '../dto/get-revenue-report.dto';
+import { GetTopMovieReportDto } from '../dto/get-top-movie-report.dto';
 import { ReportService } from '../services/report.service';
 
 @Controller('reports')
@@ -37,5 +38,32 @@ export class ReportController {
     @Query() query: GetReportDto,
   ) {
     return this.reportService.getTopProductReport(user, query);
+  }
+
+  @Get('occupancy')
+  @ApiOperation({ summary: 'Tỉ lệ lấp ghế từng suất' })
+  getOccupancyReport(
+    @CurrentUser() user: IJwtPayload,
+    @Query() query: GetReportDto,
+  ) {
+    return this.reportService.getOccupancyReport(user, query);
+  }
+
+  @Get('top-movies')
+  @ApiOperation({ summary: 'Phim doanh thu cao nhất' })
+  getTopMovieReport(
+    @CurrentUser() user: IJwtPayload,
+    @Query() query: GetTopMovieReportDto,
+  ) {
+    return this.reportService.getTopMovieReport(user, query);
+  }
+
+  @Get('revenue-by-ticket-type')
+  @ApiOperation({ summary: 'Doanh thu vé theo loại vé và định dạng' })
+  getTicketTypeReport(
+    @CurrentUser() user: IJwtPayload,
+    @Query() query: GetReportDto,
+  ) {
+    return this.reportService.getTicketTypeReport(user, query);
   }
 }
