@@ -11,6 +11,7 @@ import { CatalogModule } from '@modules/catalog/catalog.module';
 import { CinemaModule } from '@modules/cinema/cinema.module';
 import { MovieModule } from '@modules/movie/movie.module';
 import { ShowtimeModule } from '@modules/showtime/showtime.module';
+import { TicketModule } from '@modules/ticket/ticket.module';
 
 import { PrismaModule } from '@src/prisma/prisma.module';
 
@@ -25,6 +26,7 @@ import { PrismaModule } from '@src/prisma/prisma.module';
     MovieModule,
     ShowtimeModule,
     BookingModule,
+    TicketModule,
   ],
 })
 export class AppModule {}

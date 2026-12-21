@@ -526,3 +526,76 @@ Màn vé có QR. Sau khi thanh toán, web mở màn này bằng `bookingCode` m�
 - `payments`: đơn 0đ (mã giảm giá hoặc điểm trả hết) không có giao dịch nên là `[]`. Đơn bị huỷ suất có `status: "refunded"` và `refundedAt`
 - **Đơn `cancelled`:** `pointsUsed`, `pointsEarned` giữ con số lúc thanh toán, nhưng lúc huỷ suất hệ thống đã trả lại điểm đã dùng và thu lại điểm đã cộng. Đừng hiện "được cộng N điểm" cho đơn này
 - **404:** không có đơn, hoặc đơn của người khác
+
+## 10. Tại rạp
+
+### `POST /kiosk/pickup`: máy tự động in vé
+
+Công khai, máy không cần đăng nhập. Khách nhập mã đặt vé, đơn phải đã thanh toán. Máy chỉ in những vé chưa in. In rồi mà mất vé thì khách ra quầy.
+
+```json
+{ "bookingCode": "VQF48XK7" }
+```
+
+`data` trả về (200, ví dụ thật):
+```json
+{
+  "bookingCode": "VQF48XK7",
+  "title": "Bóng Ma Nhà Số 7",
+  "ageRating": "T18",
+  "cinemaName": "CinemaX Bách Khoa",
+  "roomName": "P1",
+  "startTime": "2026-12-22T06:00:00.000Z",
+  "tickets": [
+    { "ticketCode": "ZCVLNJFCWT", "seatRow": "B", "seatNumber": 1, "ticketType": "Người lớn", "price": 90000 },
+    { "ticketCode": "LECS9SEBUK", "seatRow": "B", "seatNumber": 2, "ticketType": "Người lớn", "price": 90000 }
+  ]
+}
+```
+
+- Mỗi phần tử của `tickets` in thành một tờ vé, mã QR vẽ từ `ticketCode` (giống QR trong "Vé của tôi")
+- **400:** mã rỗng, hoặc đơn chưa thanh toán hay đã huỷ ("Đơn đang ở trạng thái pending, không lấy vé được")
+- **404:** không có mã đặt vé
+- **409:** "Vé của đơn này đã in hết, mất vé thì ra quầy để in lại"
+
+### `POST /counter/pickup`: nhân viên in vé ở quầy
+
+`staff`, `manager`. Body và `data` giống máy tự động.
+
+- **401:** chưa đăng nhập. **403:** không phải nhân viên, hoặc đơn của rạp khác ("Đơn của rạp khác, nhân viên rạp này không in được")
+- **400, 404, 409:** như máy tự động
+
+### `POST /tickets/:ticketCode/reprint`: in lại một vé bị mất
+
+`staff`, `manager`. Nhân viên xác minh người đứng trước quầy là chủ vé (hỏi SĐT, xem vé trên điện thoại) rồi mới bấm. `data` giống trên, `tickets` có đúng 1 vé.
+
+- Vé in lại giữ nguyên `ticketCode`. Mỗi mã chỉ vào cửa được một lần, nên vé cũ và vé mới không cùng vào được
+- **403:** vé của rạp khác ("Vé của rạp khác, nhân viên rạp này không in được")
+- **400:** đơn chưa thanh toán hoặc đã huỷ
+- **404:** không có mã vé
+- **409:** "Vé đã vào cửa, không in lại được"
+
+### `POST /check-in`: soát vé ở cửa phòng chiếu
+
+`staff`, `manager`. Nhân viên quét QR trên vé giấy hoặc trên điện thoại của khách, được `ticketCode`. Mở cửa từ 30 phút trước đến 30 phút sau giờ chiếu.
+
+```json
+{ "ticketCode": "D2VN6JVV5A" }
+```
+
+`data` trả về (200, ví dụ thật), để nhân viên đối chiếu:
+```json
+{
+  "title": "Biệt Đội Bầu Trời",
+  "roomName": "P1",
+  "seatLabel": "C2",
+  "ticketType": "HSSV",
+  "startTime": "2026-12-21T02:30:00.000Z"
+}
+```
+
+- `ticketType` là HSSV hoặc trẻ em thì nhân viên kiểm thẻ hoặc tuổi
+- **401:** chưa đăng nhập. **403:** không phải nhân viên, hoặc vé của rạp khác (`WRONG_CINEMA: Vé của rạp khác, nhân viên rạp này không soát được`)
+- **404:** `TICKET_NOT_FOUND: Không có vé KHONGCO123`
+- **409:** `ALREADY_CHECKED_IN: Vé đã soát lúc 09:14 21/12`. Hai nhân viên quét cùng một vé cùng lúc thì một người nhận 409
+- **400:** mã rỗng, `TOO_EARLY: Mở cửa soát vé từ 12:30 22/12`, `TOO_LATE: Đã đóng cửa soát vé lúc 10:00 10/12`, `NOT_PAID: Đơn của vé đang ở trạng thái pending`, `EMPLOYEE_INACTIVE` (tài khoản nhân viên đã bị khoá)

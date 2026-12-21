@@ -37,6 +37,10 @@ const NOT_FOUND: TReply = {
   status: HttpStatus.NOT_FOUND,
   code: ApiResponseCode.NOT_FOUND,
 };
+const FORBIDDEN: TReply = {
+  status: HttpStatus.FORBIDDEN,
+  code: ApiResponseCode.FORBIDDEN,
+};
 
 // Lỗi do ràng buộc, trigger, function của CSDL, theo SQLSTATE của PostgreSQL
 const DB_ERROR_REPLY: Record<string, TReply> = {
@@ -46,11 +50,14 @@ const DB_ERROR_REPLY: Record<string, TReply> = {
   P0001: BAD_REQUEST, // RAISE EXCEPTION trong trigger, function
 };
 
-// Mã RAISE báo đơn hoặc suất đã đổi trạng thái, web phải rời màn đang làm nên ra 409
+// Mã RAISE theo cùng quy ước với lỗi service ném ra: không có 404, rạp khác 403, đã đổi trạng thái 409
 const RAISE_REPLY: Partial<Record<string, TReply>> = {
+  TICKET_NOT_FOUND: NOT_FOUND,
+  WRONG_CINEMA: FORBIDDEN,
   BOOKING_EXPIRED: CONFLICT,
   BOOKING_NOT_PENDING: CONFLICT,
   SHOWTIME_CANCELLED: CONFLICT,
+  ALREADY_CHECKED_IN: CONFLICT,
 };
 
 // Câu RAISE có dạng "MÃ_LỖI: câu báo", mã không có trong RAISE_REPLY thì theo SQLSTATE
