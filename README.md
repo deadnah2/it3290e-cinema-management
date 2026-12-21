@@ -14,7 +14,7 @@ Hệ thống quản lý chuỗi rạp chiếu phim: phim và suất chiếu, ph�
 
 ```
 backend/                 API viết bằng NestJS và Prisma
-  src/modules/           Mỗi nhóm chức năng một module: auth, catalog, cinema, movie, showtime, booking, ticket, voucher, report
+  src/modules/           Mỗi nhóm chức năng một module: auth, catalog, cinema, room, employee, movie, showtime, booking, ticket, voucher, report
   src/prisma/            schema.prisma, migration (gồm function, trigger, view viết tay), dữ liệu mẫu
   sql/tests/             File thử function, trigger, view, phân quyền, chạy bằng psql
   sql/big-data.sql       Sinh dữ liệu lớn (khoảng 600 nghìn vé): npm run db:big-data
@@ -35,6 +35,7 @@ tools/                   Script vẽ sơ đồ từ schema.dbml
 ## API
 
 - [docs/API.md](docs/API.md): danh sách API cho người làm web, kèm ví dụ dữ liệu thật
+- [docs/FRONTEND_API_MAPPING.md](docs/FRONTEND_API_MAPPING.md): đổi trang quản lý của nhánh `frontend-1` từ `/management/...` sang API trên
 
 ## Chạy giao diện
 

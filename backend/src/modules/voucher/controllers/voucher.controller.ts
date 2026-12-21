@@ -1,6 +1,7 @@
 import {
   Body,
   Controller,
+  Delete,
   Get,
   Param,
   ParseIntPipe,
@@ -46,5 +47,11 @@ export class VoucherController {
     @Body() body: UpdateVoucherDto,
   ) {
     return this.voucherService.updateVoucher(id, body);
+  }
+
+  @Delete(':id')
+  @ApiOperation({ summary: 'Xoá mã chưa đơn nào dùng' })
+  deleteVoucher(@Param('id', ParseIntPipe) id: number) {
+    return this.voucherService.deleteVoucher(id);
   }
 }

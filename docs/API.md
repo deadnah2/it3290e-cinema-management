@@ -1,6 +1,6 @@
 # API cho web
 
-File này đủ để làm web mà không cần đọc code backend. Có đủ mọi API backend đang có (44 API), backend thêm API nào thì file cập nhật theo.
+File này đủ để làm web mà không cần đọc code backend. Có đủ mọi API backend đang có (64 API), backend thêm API nào thì file cập nhật theo.
 
 ## 1. Quy ước chung
 
@@ -37,6 +37,7 @@ fullName: fullName should not be empty,email: email must be an email,phone: phon
 
 - Đăng nhập trả về `data.accessToken`. Web lưu token lại, rồi gửi kèm header `Authorization: Bearer <token>` ở mọi API cần đăng nhập.
 - Token hết hạn sau 2 giờ (server cấu hình được). Nhận 401 ở API cần đăng nhập thì đưa người dùng về trang đăng nhập.
+- Token nhân viên ghi vai trò và rạp lúc đăng nhập. Nhân viên bị cho nghỉ việc, đổi vai trò hay chuyển rạp (mục 11) thì token đang dùng hết dùng được ngay: mọi API cần đăng nhập trả 401 "Nhân viên đã nghỉ việc" hoặc "Phiên đăng nhập đã cũ, hãy đăng nhập lại". Đăng nhập lại là có token đúng vai trò, rạp mới.
 - **Đăng xuất: web tự xoá token.** Backend không có API đăng xuất.
 - Khách và nhân viên đăng nhập bằng 2 API khác nhau.
 - Phần giữa của token đọc được bằng base64 mà không cần gọi API: `{ "sub": 2, "role": "manager", "cinemaId": 1, "iat": ..., "exp": ... }`. `role` là `customer`, `staff`, `manager` hoặc `admin`; `exp` là lúc hết hạn (giây). Muốn lấy thông tin đầy đủ thì gọi `GET /auth/me`.
@@ -116,7 +117,7 @@ Nhân viên (admin có `"cinema": null`):
 
 ## 3. Danh mục
 
-Công khai, không cần đăng nhập. `data` là một mảng. Quản lý đồ ăn (admin) ở mục 11.
+Công khai, không cần đăng nhập. `data` là một mảng. Thêm, sửa, xoá thể loại, loại vé, loại ghế, đồ ăn (admin) ở mục 11.
 
 | API | Mỗi phần tử | Ghi chú |
 |---|---|---|
@@ -127,7 +128,7 @@ Công khai, không cần đăng nhập. `data` là một mảng. Quản lý đ�
 
 ## 4. Rạp
 
-Công khai.
+Công khai. Thêm, sửa, xoá rạp (admin), phòng và ghế (quản lý, admin) ở mục 11.
 
 ### `GET /cinemas`: danh sách rạp
 
@@ -184,7 +185,7 @@ Tham số trên URL, đều không bắt buộc, gửi nhiều cái thì phim ph
 
 Phim khởi chiếu mới nhất đứng đầu. Phim đã khởi chiếu mà hết suất thì không có trong `now_showing` lẫn `coming_soon`, chỉ có khi không gửi `status`.
 
-`data` là mảng, mỗi phần tử giống `GET /movies/:id` bên dưới.
+`data` là mảng, mỗi phần tử giống `GET /movies/:id` bên dưới, trừ `nextShowtime`.
 
 Ví dụ: `GET /movies?genreId=5&status=now_showing` ra một phim, "Bóng Ma Nhà Số 7".
 
@@ -207,11 +208,13 @@ Ví dụ: `GET /movies?genreId=5&status=now_showing` ra một phim, "Bóng Ma Nh
   "genres": [
     { "genreId": 1, "name": "Hành động" },
     { "genreId": 2, "name": "Phiêu lưu" }
-  ]
+  ],
+  "nextShowtime": "2026-12-24T06:00:00.000Z"
 }
 ```
 
 - `releaseDate` là ngày, lấy 10 ký tự đầu: `2026-11-05`
+- `nextShowtime`: giờ bắt đầu (UTC) của suất sắp chiếu gần nhất, `null` nếu chưa có suất. Web đổi sang giờ Việt Nam rồi mở lịch chiếu đúng ngày đó
 - `ageRating`: `P`, `K`, `T13`, `T16`, `T18`
 - `description`, `language`, `director`, `posterUrl`, `trailerUrl` có thể `null`
 - `genres` sắp theo `genreId`, có thể rỗng
@@ -464,7 +467,8 @@ Chỉ có đơn đã thanh toán, kể cả đơn đã trả rồi bị rạp hu
     "posterUrl": null,
     "cinemaName": "CinemaX Cầu Giấy",
     "roomName": "P2",
-    "ticketCount": 4
+    "ticketCount": 4,
+    "checkedInCount": 4
   },
   {
     "bookingCode": "RQZM369V",
@@ -476,13 +480,14 @@ Chỉ có đơn đã thanh toán, kể cả đơn đã trả rồi bị rạp hu
     "posterUrl": null,
     "cinemaName": "CinemaX Bách Khoa",
     "roomName": "P1",
-    "ticketCount": 2
+    "ticketCount": 2,
+    "checkedInCount": 0
   }
 ]
 ```
 
 - `status`: `paid` là đã thanh toán, `cancelled` là rạp đã huỷ suất và đã hoàn tiền
-- `startTime`: giờ chiếu. `ticketCount`: số ghế
+- `startTime`: giờ chiếu. `ticketCount`: số ghế. `checkedInCount`: số vé đã vào cửa, bằng `ticketCount` là đã dùng hết vé
 
 ### `GET /me/bookings/:bookingCode`: chi tiết một đơn
 
@@ -500,6 +505,7 @@ Màn vé có QR. Sau khi thanh toán, web mở màn này bằng `bookingCode` m�
   "totalAmount": 165000,
   "voucher": { "code": "TRU50K" },
   "showtime": {
+    "status": "scheduled",
     "startTime": "2026-12-10T09:30:00.000Z",
     "endTime": "2026-12-10T11:23:00.000Z",
     "movie": { "title": "Bóng Ma Nhà Số 7", "posterUrl": null, "ageRating": "T18" },
@@ -539,6 +545,8 @@ Màn vé có QR. Sau khi thanh toán, web mở màn này bằng `bookingCode` m�
 
 - **Mỗi vé một QR, vẽ từ `ticketCode`.** Nhân viên quét mã này khi soát vé
 - `checkedInAt` khác `null`: vé đã vào cửa, hiện "Đã sử dụng"
+- `showtime.status`: `cancelled` là rạp đã huỷ suất
+- **Đơn `pending`** (khách mở lại đơn đang chờ thanh toán) có thêm `holdExpiresAt`: hết giờ này mà chưa trả thì ghế bị nhả, giống `holdExpiresAt` của `POST /bookings`. Đơn khác không có trường này
 - `voucher`: `null` nếu không dùng mã giảm giá. `bookingProducts`: `[]` nếu không mua bắp nước
 - `payments`: đơn 0đ (mã giảm giá hoặc điểm trả hết) không có giao dịch nên là `[]`. Đơn bị huỷ suất có `status: "refunded"` và `refundedAt`
 - **Đơn `cancelled`:** `pointsUsed`, `pointsEarned` giữ con số lúc thanh toán, nhưng lúc huỷ suất hệ thống đã trả lại điểm đã dùng và thu lại điểm đã cộng. Đừng hiện "được cộng N điểm" cho đơn này
@@ -619,7 +627,7 @@ Công khai, máy không cần đăng nhập. Khách nhập mã đặt vé, đơn
 
 ## 11. Quản lý
 
-Đồ ăn, mã giảm giá, phim: chỉ `admin`. Suất chiếu: `manager` (chỉ rạp mình) và `admin` (mọi rạp). Token khác ra 403. Lỗi vi phạm ràng buộc của bảng trả 400 kèm câu tiếng Việt (ví dụ "Ngày kết thúc phải sau ngày bắt đầu").
+Đồ ăn, mã giảm giá, phim, rạp, thể loại, loại vé, loại ghế: chỉ `admin`. Suất chiếu, phòng, ghế, nhân viên: `manager` (chỉ rạp mình) và `admin` (mọi rạp). Token khác ra 403. Lỗi vi phạm ràng buộc của bảng trả 400 kèm câu tiếng Việt (ví dụ "Ngày kết thúc phải sau ngày bắt đầu").
 
 ### Đồ ăn
 
@@ -651,7 +659,7 @@ Body `PATCH`, ví dụ:
 - Đổi giá chỉ áp cho đơn sau, đơn cũ giữ giá lúc mua
 - **400:** sai dạng. **404:** không có món
 
-### Mã giảm giá: `GET /vouchers`, `POST /vouchers`, `PATCH /vouchers/:id`
+### Mã giảm giá: `GET /vouchers`, `POST /vouchers`, `PATCH /vouchers/:id`, `DELETE /vouchers/:id`
 
 `GET /vouchers`, mỗi phần tử (ví dụ thật):
 ```json
@@ -695,8 +703,9 @@ Body `POST` (`PATCH` gửi trường nào sửa trường đó):
 | `usageLimit` | không | Số lượt tối đa, bỏ trống là không giới hạn |
 
 - Sửa mã không đổi đơn cũ: đơn đã lưu số tiền giảm lúc thanh toán
+- **`DELETE`:** chỉ xoá được mã chưa đơn nào dùng, `data` là `null`. Mã đã dùng thì 409 "Mã đã dùng ở 1 đơn, không xoá được. Muốn dừng mã thì sửa ngày kết thúc": đơn cũ cần mã để xem lại chi tiết. Dừng mã bằng `PATCH { "endDate": <bây giờ> }`
 - **400:** sai dạng, "Giảm theo phần trăm tối đa 100", "Ngày kết thúc phải sau ngày bắt đầu" (kể cả khi chỉ sửa một trong hai ngày)
-- **404:** không có mã. **409:** "Trùng dữ liệu: code"
+- **404:** không có mã. **409:** "Trùng dữ liệu: code", mã đã dùng mà xoá
 
 ### Phim: `POST /movies`, `PATCH /movies/:id`, `DELETE /movies/:id`
 
@@ -741,7 +750,8 @@ Body `POST`:
   "genres": [
     { "genreId": 4, "name": "Hài" },
     { "genreId": 6, "name": "Tình cảm" }
-  ]
+  ],
+  "nextShowtime": null
 }
 ```
 
@@ -883,6 +893,173 @@ Trả suất theo dạng ở trên, thêm `cancelledCount` là số đơn bị h
 | 409 | `SHOWTIME_HAS_TICKETS: Suất đã bán vé, không đổi được phòng, giờ, phim, định dạng` | Sửa suất đã có vé |
 | 409 | `ALREADY_CANCELLED: Suất này đã huỷ trước đó` | Huỷ lần hai |
 | 409 | `SHOWTIME_ENDED: Suất đã kết thúc lúc 02:00 21/12` | Huỷ suất đã chiếu xong |
+
+### Rạp: `POST /cinemas`, `PATCH /cinemas/:id`, `DELETE /cinemas/:id`
+
+Chỉ `admin`. Danh sách và chi tiết dùng `GET /cinemas`, `GET /cinemas/:id` (mục 4).
+
+Body `POST` (`PATCH` gửi trường nào sửa trường đó):
+```json
+{ "name": "CinemaX Hà Đông", "address": "10 Trần Phú, Hà Đông", "city": "Hà Nội", "hotline": "0243868003" }
+```
+
+- `hotline` không bắt buộc, 8 đến 15 chữ số. `name` tối đa 100, `address` 255, `city` 50 ký tự
+- Trả rạp giống một phần tử của `GET /cinemas`, ví dụ thật `{ "cinemaId": 3, "name": "CinemaX Hà Đông", ... }`
+- Rạp mới chưa có gì: thêm phòng bằng `POST /rooms` (gửi `cinemaId`), tạo quản lý bằng `POST /employees` (`role: "manager"`, gửi `cinemaId`)
+- **`DELETE`:** chỉ xoá được rạp chưa có phòng và nhân viên, `data` là `null`. Còn thì 409 "Rạp còn 3 phòng và 3 nhân viên, không xoá được"
+- **400:** sai dạng ("hotline phải gồm 8 đến 15 chữ số"). **404:** không có rạp
+
+### Thể loại, loại vé, loại ghế
+
+Chỉ `admin`. Danh sách dùng `GET /genres`, `GET /ticket-types`, `GET /seat-types` (mục 3). `POST`, `PATCH` trả bản ghi giống một phần tử của danh sách đó; `DELETE` trả `data` là `null`. `PATCH` gửi trường nào sửa trường đó.
+
+| API | Body `POST` | Luật |
+|---|---|---|
+| `POST /genres`, `PATCH /genres/:id`, `DELETE /genres/:id` | `{ "name": "Âm nhạc" }` | Tên tối đa 30, không trùng (409 "Trùng dữ liệu: name"). Xoá thể loại đang gắn phim: 409 "Thể loại đang gắn với 12 phim, không xoá được" |
+| `POST /ticket-types`, `PATCH /ticket-types/:id`, `DELETE /ticket-types/:id` | `{ "name": "Người cao tuổi", "discount": 20000, "description": "Xuất trình CCCD khi soát vé" }` | `discount` từ 0, trừ vào giá vé; `description` không bắt buộc. Đổi `discount` chỉ áp cho vé bán sau, vé cũ giữ giá lúc mua. Xoá loại đã bán vé: 409 "Loại vé đã có 118 vé bán ra, không xoá được" |
+| `POST /seat-types`, `PATCH /seat-types/:id`, `DELETE /seat-types/:id` | `{ "name": "Sweetbox", "surcharge": 30000, "isCouple": true }` | `surcharge` từ 0, cộng vào giá vé. Đổi `surcharge` chỉ áp cho vé bán sau. Loại đã có ghế dùng thì không đổi `isCouple` (409 "Loại ghế đang dùng cho 360 ghế, không đổi được giữa ghế đơn và ghế đôi") và không xoá được (409) |
+
+- **400:** sai dạng. **404:** không có bản ghi
+
+### Phòng và ghế: `GET /manage/rooms`, `POST /rooms`, `PATCH /rooms/:id`, `PATCH /seats/:id`
+
+`manager` chỉ thấy và sửa phòng rạp mình, `admin` mọi rạp.
+
+**Một phòng** (`GET` trả mảng, `POST` và `PATCH /rooms/:id` trả một phòng), ví dụ thật, rút gọn ghế:
+```json
+{
+  "roomId": 7,
+  "cinemaId": 1,
+  "name": "P4",
+  "roomType": "3D",
+  "seats": [
+    { "seatId": 665, "seatRow": "A", "seatNumber": 1, "seatTypeId": 1, "isActive": true },
+    { "seatId": 666, "seatRow": "A", "seatNumber": 2, "seatTypeId": 1, "isActive": true }
+  ]
+}
+```
+
+- `roomType`: định dạng cao nhất phòng chiếu được, `2D` < `3D` < `IMAX`, cùng giá trị với `format` của suất
+- `seats` sắp theo hàng rồi số ghế. `seatTypeId` tra tên, phụ thu, ghế đôi ở `GET /seat-types`. `isActive: false` là ghế hỏng, không bán
+- **Ghế đôi là một cặp**: ghế số lẻ n và ghế n + 1 cùng hàng (A1 với A2, A3 với A4)
+
+#### `GET /manage/rooms`: phòng kèm sơ đồ ghế
+
+| Tham số | Bắt buộc | Ý nghĩa |
+|---|---|---|
+| `cinemaId` | không | Chỉ `admin` dùng để lọc rạp, không gửi là mọi rạp. `manager` gửi cũng bị bỏ qua |
+
+Khác `GET /cinemas/:id`: có sơ đồ ghế, kể cả ghế hỏng. Khác `GET /showtimes/:id/seats`: là sơ đồ của phòng, không có trạng thái đã bán theo suất.
+
+#### `POST /rooms`: tạo phòng, tự sinh ghế
+
+```json
+{ "name": "P4", "roomType": "3D", "rows": 3, "columns": 5, "seatTypeId": 1 }
+```
+
+| Trường | Bắt buộc | Ý nghĩa |
+|---|---|---|
+| `cinemaId` | `admin` bắt buộc | `manager` không gửi, luôn tạo ở rạp mình |
+| `name` | có | Tối đa 20 ký tự, không trùng tên phòng khác cùng rạp |
+| `roomType` | có | `2D`, `3D`, `IMAX` |
+| `rows` | có | 1 đến 26 hàng, đặt tên A, B, C... |
+| `columns` | có | 1 đến 50 ghế mỗi hàng, đánh số từ 1 |
+| `seatTypeId` | có | Một loại ghế **đơn** cho mọi ghế. Ghế VIP, ghế đôi đổi sau bằng `PATCH /seats/:id` |
+
+Ví dụ trên sinh 15 ghế A1 đến C5. Phòng mới xếp suất được ngay bằng `POST /showtimes`.
+
+- **400:** sai dạng, "seatTypeId phải là một loại ghế đơn có sẵn", "Admin phải gửi cinemaId"
+- **404:** không có rạp (admin gửi `cinemaId` sai). **409:** "Rạp đã có phòng P4"
+
+#### `PATCH /rooms/:id`: đổi tên, loại phòng
+
+```json
+{ "name": "P4 VIP" }
+{ "roomType": "IMAX" }
+```
+
+- Nâng loại phòng luôn được. Hạ loại mà phòng còn suất sắp chiếu định dạng cao hơn thì 409 "Phòng còn 32 suất sắp chiếu định dạng cao hơn 2D, không hạ loại phòng được"
+- Không đổi số hàng, số cột. Sửa từng ghế bằng `PATCH /seats/:id`
+- **403:** phòng rạp khác. **404:** không có phòng. **409:** tên trùng
+
+#### `PATCH /seats/:id`: đổi loại ghế, đánh dấu ghế hỏng
+
+```json
+{ "seatTypeId": 3 }
+{ "isActive": false }
+{ "seatTypeId": 1, "isActive": true }
+```
+
+`data` là mảng các ghế đã sửa, cùng dạng phần tử của `seats` ở trên: một ghế, hoặc hai ghế nếu là ghế đôi.
+
+- **Ghế đang là ghế đôi, hoặc đổi sang ghế đôi: sửa cả cặp**, kể cả khi đánh dấu hỏng. Ví dụ sửa A1 thì A1 và A2 cùng đổi. Ghế không có ghế cặp (A5 ở hàng chỉ có 5 ghế) thì 400 "Ghế A5 không có ghế cặp A6, không làm ghế đôi được"
+- Ghế còn vé (đang giữ hoặc đã bán) của suất chưa chiếu xong thì 409 "Ghế còn 1 vé của suất chưa chiếu xong, sửa sau khi các suất đó kết thúc"
+- **400:** "Không có loại ghế 99". **403:** ghế rạp khác. **404:** không có ghế
+
+### Nhân viên: `GET /employees`, `POST /employees`, `PATCH /employees/:id`
+
+`manager` lo tài khoản nhân viên (`staff`) rạp mình. `admin` lo cả quản lý và nhân viên mọi rạp. Không API nào đọc hay sửa tài khoản `admin`.
+
+**Một tài khoản** (cả 3 API trả dạng này, `GET` trả mảng), ví dụ thật:
+```json
+{
+  "employeeId": 8,
+  "cinemaId": 1,
+  "fullName": "Trần Văn Bình",
+  "email": "staff3.bk@cinemax.vn",
+  "phone": "0910000009",
+  "role": "staff",
+  "hiredDate": "2026-12-22T00:00:00.000Z",
+  "isActive": true
+}
+```
+
+- Không bao giờ trả mật khẩu. `hiredDate` là ngày vào làm, lấy 10 ký tự đầu. `phone` có thể `null`
+- `isActive: false` là đã nghỉ việc
+
+#### `GET /employees`
+
+| Tham số | Bắt buộc | Ý nghĩa |
+|---|---|---|
+| `cinemaId` | không | Chỉ `admin` dùng để lọc rạp. `manager` luôn ra nhân viên rạp mình |
+
+Sắp theo rạp, rồi vai trò (`manager` trước `staff`), rồi mã.
+
+#### `POST /employees`: tạo tài khoản
+
+```json
+{ "fullName": "Trần Văn Bình", "email": "staff3.bk@cinemax.vn", "phone": "0910000009", "password": "Moi@1234" }
+```
+
+| Trường | Bắt buộc | Ý nghĩa |
+|---|---|---|
+| `fullName` | có | Tối đa 100 ký tự |
+| `email` | có | Dùng để đăng nhập ở `POST /auth/staff-login`, không trùng |
+| `phone` | không | Đúng 10 chữ số |
+| `password` | có | Từ 6 ký tự |
+| `hiredDate` | không | `YYYY-MM-DD`, không gửi là hôm nay |
+| `role` | không | `manager` hoặc `staff`, mặc định `staff`. Chỉ `admin` tạo được `manager` |
+| `cinemaId` | `admin` bắt buộc | `manager` không gửi, luôn tạo ở rạp mình |
+
+- **400:** sai dạng, "Admin phải gửi cinemaId". **403:** quản lý gửi `role: "manager"`, "Quản lý chỉ tạo được tài khoản nhân viên"
+- **404:** không có rạp. **409:** "Trùng dữ liệu: email"
+
+#### `PATCH /employees/:id`: sửa, cho nghỉ việc, đặt lại mật khẩu, chuyển rạp, đổi vai trò
+
+```json
+{ "isActive": false }
+{ "isActive": true }
+{ "password": "Doi@5678" }
+{ "fullName": "Trần Văn Bình", "phone": "0910000010" }
+{ "cinemaId": 2 }
+{ "role": "manager" }
+```
+
+- Gửi trường nào sửa trường đó: `fullName`, `email`, `phone`, `password`, `hiredDate`, `isActive`, `role`, `cinemaId`
+- **Chuyển rạp (`cinemaId`), đổi vai trò (`role`: `manager` hoặc `staff`): chỉ `admin`.** Quản lý gửi giá trị khác hiện tại thì 403 "Chỉ admin đổi được vai trò, rạp của nhân viên"; gửi lại đúng vai trò, rạp đang có (form gửi cả form) thì không sao. Người bị đổi phải đăng nhập lại: token cũ ra 401 "Phiên đăng nhập đã cũ, hãy đăng nhập lại"
+- Đơn, vé người đó làm trước khi chuyển vẫn tính cho rạp cũ: rạp của một đơn suy từ suất chiếu, không từ nhân viên
+- **`isActive: false` (cho nghỉ việc):** không đăng nhập được nữa, và token người đó đang dùng cũng bị 401 "Nhân viên đã nghỉ việc" ngay từ lần gọi sau. Không có API xoá: vé đã bán, đã in, đã soát vẫn ghi nhân viên nào làm
+- **400:** sai dạng, `role: "admin"`. **403:** "Quản lý chỉ sửa được nhân viên rạp mình", "Chỉ admin đổi được vai trò, rạp của nhân viên", admin sửa tài khoản admin. **404:** không có tài khoản, không có rạp. **409:** email trùng
 
 ## 12. Báo cáo
 

@@ -94,8 +94,11 @@ Mỗi đơn có `booking_code`, dùng để lấy vé. Mỗi vé có `ticket_cod
 | Thêm suất hoặc dời giờ thì giờ bắt đầu phải sau thời điểm hiện tại | Kiểm tra khi thêm, sửa suất |
 | Sửa thời lượng hoặc ngày khởi chiếu của phim đã có suất: giờ kết thúc các suất được tính lại; đè suất sau trong cùng phòng, hoặc có suất chiếu trước ngày khởi chiếu mới, thì không cho sửa | `trg_movie_after_update` (cho từng suất của phim chạy lại `trg_showtime_before_write`) |
 | Phim đã có suất thì không xoá | Kiểm tra khi xoá phim, khoá ngoại `showtime.movie_id` |
+| Thể loại, loại vé, loại ghế, rạp, voucher đã được dùng thì không xoá, chỉ xoá thứ tạo nhầm. Thứ đã dùng muốn bỏ thì ẩn đi: đồ ăn ngừng bán (`is_active`), voucher sửa `end_date`, nhân viên cho nghỉ việc | Kiểm tra khi xoá, khoá ngoại `RESTRICT` (không `CASCADE`, để giữ lịch sử bán hàng) |
+| Loại ghế đã có ghế dùng thì không đổi giữa ghế đơn và ghế đôi. Đổi loại ghế, đánh dấu ghế hỏng: ghế đôi sửa cả cặp; ghế còn vé của suất chưa chiếu xong thì chưa sửa | Kiểm tra khi sửa loại ghế, sửa ghế |
+| Không hạ loại phòng khi phòng còn suất sắp chiếu định dạng cao hơn | Kiểm tra khi sửa phòng |
 | Admin không thuộc rạp nào, manager và staff thuộc đúng một rạp | `employee_admin_cinema_chk` |
-| Nhân viên chỉ bán, in, soát vé ở rạp mình. Nhân viên đã nghỉ không đăng nhập được | Kiểm tra khi bán và in, `fn_check_in`, kiểm tra `is_active` khi đăng nhập |
+| Nhân viên chỉ bán, in, soát vé ở rạp mình. Nhân viên đã nghỉ không đăng nhập được; nghỉ việc, đổi vai trò, chuyển rạp thì token đang dùng hết dùng | Kiểm tra khi bán và in, `fn_check_in`, kiểm tra `is_active` khi đăng nhập, guard so `is_active`, `role`, `cinema_id` với token ở mỗi request |
 | Đơn online phải có khách, đơn tại quầy phải có nhân viên | `booking_owner_chk` |
 | Chỉ đơn có khách mới được dùng hoặc tích điểm. Đơn tại quầy không dùng điểm | `booking_points_need_customer_chk`, `booking_earn_need_customer_chk`, `booking_counter_no_points_chk` |
 | Có tiền giảm thì phải có voucher | `booking_discount_need_voucher_chk` |
@@ -162,24 +165,22 @@ Báo cáo theo thời gian đều tính theo giờ chiếu (`showtime.start_time
 
 ## 9. Phân quyền trong CSDL
 
-Backend kết nối bằng một tài khoản chung, phân quyền theo người dùng làm ở API (token, `@Roles`). Ở mức CSDL có thêm 4 role ứng với 4 vai trò, dùng khi cấp tài khoản CSDL cho người thật, ví dụ quản lý xem báo cáo bằng công cụ SQL. Tất cả nằm trong migration `20261221141254_add_db_roles`.
+Backend kết nối bằng một tài khoản chung, phân quyền theo người dùng làm ở API (token, `@Roles`). Ở mức CSDL có thêm 2 role cho 2 vai trò có thể được cấp tài khoản SQL thật, ví dụ quản lý xem báo cáo bằng công cụ SQL. Khách và nhân viên quầy chỉ dùng app nên không có role. Tất cả nằm trong migration `20261221141254_add_db_roles`.
 
 | Role | Được làm | Không được làm |
 |---|---|---|
-| `cinema_customer` | Đọc danh mục và lịch chiếu: phim, thể loại, rạp, phòng, ghế, loại ghế, loại vé, đồ ăn, suất chiếu | Đọc đơn, khách, thanh toán; ghi bất cứ bảng nào; gọi thủ tục báo giá, thanh toán |
-| `cinema_staff` | Đọc danh mục, mã giảm giá, đơn, vé, thanh toán. Đọc 4 cột của khách (mã, tên, SĐT, điểm) và 5 cột của nhân viên (mã, rạp, tên, vai trò, còn làm). Bán ở quầy: thêm đơn, vé, đồ ăn, gọi `fn_quote_booking`, `sp_pay_booking`. In vé, soát vé: chỉ ghi 4 cột `printed_at`, `printed_by`, `checked_in_at`, `checked_in_by` của `ticket`, gọi `fn_check_in` | Đọc email, mật khẩu, ngày sinh khách; mật khẩu nhân viên. Sửa giá vé, xoá vé, sửa thẳng thanh toán hay điểm khách. Thêm, huỷ suất. Xem view báo cáo |
-| `cinema_manager` | Mọi quyền của `cinema_staff` (kế thừa bằng `GRANT cinema_staff TO cinema_manager`), thêm: thêm và sửa suất chiếu, gọi `sp_cancel_showtime`, đọc `v_ticket_revenue`, `v_showtime_occupancy` | Xoá suất, sửa phim, sửa thẳng thanh toán, đọc email khách, chạy job dọn đơn |
+| `cinema_manager` | **Đọc:** danh mục, suất chiếu, mã giảm giá, đơn, vé, đồ ăn đã bán, thanh toán, 2 view `v_ticket_revenue`, `v_showtime_occupancy`. 4 cột của khách (mã, tên, SĐT, điểm), mọi cột nhân viên trừ mật khẩu. **Ghi:** thêm, sửa suất chiếu; huỷ suất qua `sp_cancel_showtime`; thêm, sửa phòng và ghế; thêm tài khoản nhân viên, sửa tên, email, SĐT, mật khẩu, ngày vào làm, cho nghỉ việc | Bán vé (thêm đơn, gọi `fn_quote_booking`, `sp_pay_booking`), in vé, soát vé (`fn_check_in`). Xoá suất, phòng, ghế, nhân viên. Đổi rạp, vai trò của nhân viên. Đọc email, ngày sinh khách, mật khẩu nhân viên. Sửa thẳng thanh toán, điểm khách. Sửa phim. Chạy job dọn đơn |
 | `cinema_admin` | Toàn quyền mọi bảng, view, sequence, function, procedure. Bảng tạo ở migration sau cũng tự được cấp (`ALTER DEFAULT PRIVILEGES`) | |
 
 **Cách làm:**
 - **Role tạo bằng `CREATE ROLE ... NOLOGIN` bọc `IF NOT EXISTS`.** Role dùng chung cho cả server, mà mỗi lần `migrate dev` Prisma chạy lại mọi migration trên một CSDL tạm.
-- **Cấp `USAGE ON SCHEMA public` cho cả 4 role.** `prisma migrate reset` tạo lại schema `public` mà không cấp quyền này cho mọi người như schema mặc định, thiếu nó thì role không thấy bảng nào.
-- **Quyền theo cột:** `GRANT SELECT (customer_id, full_name, phone, loyalty_points) ON customer`, `GRANT UPDATE (printed_at, printed_by, checked_in_at, checked_in_by) ON ticket`. Nhân viên chạy `SELECT * FROM customer` bị chặn vì `*` gồm cả cột không được cấp.
-- **Tiền và điểm chỉ đổi qua thủ tục.** `sp_pay_booking`, `sp_cancel_showtime`, `sp_expire_pending_bookings` đổi sang `SECURITY DEFINER` (chạy bằng quyền của chủ thủ tục), kèm `SET search_path = public` để người gọi không chèn được bảng giả cùng tên. Role chỉ cần `EXECUTE`, không ai có quyền `UPDATE` thẳng lên `payment` hay `customer.loyalty_points` (trừ admin).
-- **Thu quyền gọi thủ tục mặc định.** PostgreSQL cho mọi người (`PUBLIC`) gọi mọi function, procedure, nên `REVOKE EXECUTE ... FROM PUBLIC` ở 5 thủ tục đọc đơn hoặc đổi tiền, điểm, trạng thái, rồi cấp lại đúng role.
-- **`fn_check_showtime` (trigger của suất chiếu) cũng `SECURITY DEFINER`.** Trigger khoá dòng phòng bằng `FOR UPDATE`, việc này cần quyền `UPDATE` trên `room` mà quản lý không có.
+- **Cấp `USAGE ON SCHEMA public` cho cả 2 role.** `prisma migrate reset` tạo lại schema `public` mà không cấp quyền này cho mọi người như schema mặc định, thiếu nó thì role không thấy bảng nào.
+- **Quyền theo cột:** `GRANT SELECT (customer_id, full_name, phone, loyalty_points) ON customer`, `GRANT UPDATE (full_name, email, phone, password_hash, hired_date, is_active) ON employee`. Quản lý chạy `SELECT * FROM customer` bị chặn vì `*` gồm cả cột không được cấp; đặt được mật khẩu mới cho nhân viên nhưng không đọc được mật khẩu, không đổi được `cinema_id`, `role`.
+- **Huỷ suất chạy bằng quyền của chủ thủ tục.** Huỷ suất phải hoàn tiền (`payment`) và trả điểm (`customer`), mà quản lý không có quyền `UPDATE` hai bảng đó. `sp_cancel_showtime` đổi sang `SECURITY DEFINER`, kèm `SET search_path = public` để người gọi không chèn được bảng giả cùng tên. Quản lý chỉ cần `EXECUTE`, nên tiền và điểm chỉ đổi theo đúng luật trong thủ tục.
+- **Thu quyền gọi thủ tục mặc định.** PostgreSQL cho mọi người (`PUBLIC`) gọi mọi function, procedure, nên `REVOKE EXECUTE ... FROM PUBLIC` ở 5 thủ tục đọc đơn hoặc đổi tiền, điểm, trạng thái (`fn_quote_booking`, `fn_check_in`, `sp_pay_booking`, `sp_cancel_showtime`, `sp_expire_pending_bookings`), rồi chỉ cấp lại `sp_cancel_showtime` cho quản lý.
+- **"Chỉ rạp mình" là luật của API, không phải của role.** Ở mức CSDL `cinema_manager` thêm, sửa được suất, phòng và tài khoản của mọi rạp. Muốn khoá theo rạp ở mức CSDL phải dùng Row Level Security, chưa làm.
 
-**Thử:** [backend/sql/tests/db_roles.sql](../backend/sql/tests/db_roles.sql) dùng `SET ROLE` sang từng role, thử 45 việc (được làm và bị cấm), ví dụ nhân viên bán một đơn ở quầy rồi trả tiền mặt qua `sp_pay_booking` được, sửa thẳng `payment` bị chặn.
+**Thử:** [backend/sql/tests/db_roles.sql](../backend/sql/tests/db_roles.sql) dùng `SET ROLE` sang từng role, thử 36 việc (được làm và bị cấm). Ví dụ quản lý huỷ một suất có đơn đã trả tiền mặt thì thanh toán thành `refunded`, nhưng tự sửa thẳng `payment` bị chặn; quản lý tạo đơn bán vé bị chặn.
 
 **Cấp tài khoản đăng nhập cho người thật** (không đặt trong migration vì có mật khẩu):
 ```sql
