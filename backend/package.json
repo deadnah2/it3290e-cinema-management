@@ -18,6 +18,7 @@
     "typecheck": "tsc --noEmit",
     "prisma:studio": "npx prisma studio --schema src/prisma/schema.prisma",
     "prisma:seed": "dotenv -e .env -- ts-node -r tsconfig-paths/register src/prisma/seed.ts",
+    "prisma:seed:popular-catalog": "dotenv -e .env -- ts-node -r tsconfig-paths/register src/prisma/seed-popular-catalog.ts",
     "prisma:generate": "npx prisma generate --schema src/prisma/schema.prisma",
     "prisma:migrate-dev": "npx prisma migrate dev --schema src/prisma/schema.prisma",
     "prisma:migrate-status": "npx prisma migrate status --schema src/prisma/schema.prisma",

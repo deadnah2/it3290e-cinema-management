@@ -30,3 +30,5 @@ Remove-Item Env:SEED_CATALOG
 ```
 
 Run those commands from `backend/`. The option populates the existing catalogue with six Blender Studio short films and their original posters. The dates represent their screening run in the demo. See the [poster credits](public/posters/credits.html) for source and license details.
+
+To add the 30-film popular programme to an existing demo database, run `npm run prisma:seed:popular-catalog` from `backend/`. It adds demo screenings to free slots in the existing cinema rooms and retains their bookings. Rerunning the command after the programme ends adds fresh screenings. The dates shown in the app are local screening dates. The English poster images are served by TMDB.

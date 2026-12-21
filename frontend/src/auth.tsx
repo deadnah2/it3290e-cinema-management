@@ -1,20 +1,30 @@
-import { createContext, useContext, useEffect, useState, type FormEvent, type ReactNode } from 'react';
+import { createContext, useContext, useEffect, useState, type Dispatch, type FormEvent, type ReactNode, type SetStateAction } from 'react';
 import { Link, Navigate, Outlet, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
-import { ApiError, errorText, query, request, type User } from './api';
+import { ApiError, errorText, query, request, type Pickup, type User } from './api';
 import { dateOnly, venueName } from './format';
 import { Brand, PageHeading, Status } from './ui';
 
 const tokenKey = 'afterglow.session';
 const ownerKey = 'afterglow.owner';
+const counterPickupKey = 'afterglow.counter-pickup';
 export const pendingKey = 'afterglow.pending';
 export const draftKey = 'afterglow.draft';
 export const ownerOf = (user: User) => user.role === 'customer'
   ? 'customer:' + user.customerId : user.role + ':' + user.employeeId + ':' + (user.cinema?.cinemaId ?? '');
 
+type CounterPickup = {
+  bookingCode: string;
+  unconfirmed?: boolean;
+  result?: Pickup;
+  busy?: boolean;
+};
+
 interface Auth {
   user: User | null;
   loading: boolean;
   error: string;
+  counterPickup: CounterPickup | null;
+  setCounterPickup: Dispatch<SetStateAction<CounterPickup | null>>;
   enter: (path: string, fields: Record<string, string>) => Promise<User>;
   signOut: () => void;
   refresh: () => Promise<void>;
@@ -27,6 +37,19 @@ export function Session({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<User | null>(null);
   const [loading, setLoading] = useState(Boolean(token));
   const [error, setError] = useState('');
+  const [counterPickup, setCounterPickup] = useState<CounterPickup | null>(() => {
+    try { return JSON.parse(sessionStorage.getItem(counterPickupKey) ?? 'null') as CounterPickup | null; }
+    catch { return null; }
+  });
+
+  useEffect(() => {
+    if (counterPickup) {
+      const { bookingCode, unconfirmed, result } = counterPickup;
+      sessionStorage.setItem(counterPickupKey, JSON.stringify({ bookingCode, unconfirmed, result }));
+    } else {
+      sessionStorage.removeItem(counterPickupKey);
+    }
+  }, [counterPickup]);
 
   function accept(profile: User) {
     const owner = ownerOf(profile);
@@ -34,6 +57,7 @@ export function Session({ children }: { children: ReactNode }) {
     if (previous && previous !== owner) {
       sessionStorage.removeItem(pendingKey);
       sessionStorage.removeItem(draftKey);
+      setCounterPickup(null);
     }
     sessionStorage.setItem(ownerKey, owner);
     setUser(profile);
@@ -45,6 +69,7 @@ export function Session({ children }: { children: ReactNode }) {
       sessionStorage.removeItem(pendingKey);
       sessionStorage.removeItem(draftKey);
       sessionStorage.removeItem(ownerKey);
+      setCounterPickup(null);
     }
     setToken(null);
     setUser(null);
@@ -93,7 +118,7 @@ export function Session({ children }: { children: ReactNode }) {
     return profile;
   }
 
-  return <AuthContext.Provider value={{ user, loading, error, enter, signOut: () => end(true), refresh, authorized }}>{children}</AuthContext.Provider>;
+  return <AuthContext.Provider value={{ user, loading, error, counterPickup, setCounterPickup, enter, signOut: () => end(true), refresh, authorized }}>{children}</AuthContext.Provider>;
 }
 
 export function useAuth() {

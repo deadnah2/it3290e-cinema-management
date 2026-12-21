@@ -320,7 +320,8 @@ function CheckoutOrder({ reservation, staff }: { reservation: Reservation; staff
 
   function paid(code: string) {
     sessionStorage.removeItem(pendingKey);
-    navigate(destination(code), { replace: true, state: staff ? { bookingCode: code } : undefined });
+    if (staff) auth.setCounterPickup({ bookingCode: code });
+    navigate(destination(code), { replace: true });
     if (!staff) void auth.refresh();
   }
 
@@ -356,7 +357,8 @@ function CheckoutOrder({ reservation, staff }: { reservation: Reservation; staff
   }
 
   function checkOrder() {
-    navigate(destination(hold.bookingCode), { state: staff ? { bookingCode: hold.bookingCode, unconfirmed: true } : undefined });
+    if (staff) auth.setCounterPickup({ bookingCode: hold.bookingCode, unconfirmed: true });
+    navigate(destination(hold.bookingCode));
   }
 
   return <section className="container-xl section">

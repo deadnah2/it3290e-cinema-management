@@ -125,7 +125,7 @@ input::placeholder { color: #baa4a6; }
 .movie-card h3 { line-height: 1.2; overflow-wrap: anywhere; }
 .movie-card p { color: var(--muted); font-size: .86rem; line-height: 1.4; margin-top: 5px; }
 .poster-wrap { position: relative; }
-.poster { width: 100%; aspect-ratio: 2/3; object-fit: contain; border-radius: 11px; background: #281b23; display: block; }
+.poster { width: 100%; aspect-ratio: 2/3; object-fit: cover; border-radius: 11px; background: #281b23; display: block; }
 .movie-card .poster { border-radius: 13px 13px 0 0; border-bottom: 1px solid var(--line); }
 .poster-fallback { display: flex; flex-direction: column; justify-content: flex-end; gap: 12px; color: #fff0de; padding: 18px; overflow: hidden; font-weight: 800; font-size: clamp(1rem, 2.5vw, 1.65rem); background-image: radial-gradient(ellipse at top right, #a4534b, transparent 65%), linear-gradient(135deg, #331b2a, #1b131d); }
 .poster-1 { background-image: radial-gradient(ellipse at top, #865162, transparent 66%), linear-gradient(135deg, #51333e, #211017); }
@@ -261,6 +261,7 @@ input::placeholder { color: #baa4a6; }
 .qr code { font-size: .9rem; font-weight: 700; letter-spacing: .07em; }
 .kiosk { max-width: 720px; padding-top: 52px; }
 .kiosk .form input { font-size: 1.25rem; text-transform: uppercase; letter-spacing: .12em; }
+.print-modes { margin-bottom: 16px; }
 .scan-success, .scan-failure { margin-block: 15px; }
 .scan-success { border-color: #649980; background: #1d342e; }
 .scan-failure { border-color: #ac665f; background: #442123; }

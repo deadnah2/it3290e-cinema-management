@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
-import { Link, useLocation, useParams } from 'react-router-dom';
+import { Link, useLocation, useNavigate, useParams } from 'react-router-dom';
 import { Camera, CheckCircle2, MapPin, Printer, QrCode, Ticket, XCircle } from 'lucide-react';
 import { QRCodeSVG } from 'qrcode.react';
 import { ApiError, errorText, request, type Admission, type BookingRow, type Order, type Pickup } from './api';
@@ -88,22 +88,41 @@ function PrintPreview({ result, print }: { result: Pickup; print: () => void }) 
   </div>;
 }
 
+function pickupProblem(failure: unknown) {
+  return failure instanceof ApiError && (failure.status === 0 || failure.status >= 500)
+    ? 'Pickup is unconfirmed. Check with staff before trying again.'
+    : errorText(failure);
+}
+
 export function PrintTickets({ kiosk = false }: { kiosk?: boolean }) {
   const location = useLocation();
+  const navigate = useNavigate();
   const auth = useAuth();
   const state = kiosk ? null : location.state as { bookingCode?: string; unconfirmed?: boolean } | null;
-  const [bookingCode, setBookingCode] = useState(state?.bookingCode ?? '');
+  const [kioskCode, setKioskCode] = useState('');
   const [ticketCode, setTicketCode] = useState('');
   const [mode, setMode] = useState<'pickup' | 'reprint'>('pickup');
   const [verified, setVerified] = useState(false);
-  const [result, setResult] = useState<Pickup>();
+  const [localResult, setLocalResult] = useState<Pickup>();
   const [problem, setProblem] = useState('');
-  const [busy, setBusy] = useState(false);
+  const [localBusy, setLocalBusy] = useState(false);
   const [idle, setIdle] = useState(false);
   const [printing, setPrinting] = useState(false);
   const currentRequest = useRef<AbortController | null>(null);
+  const counterSubmitting = useRef(false);
   const deadline = useRef(Date.now() + 90_000);
   const input = useRef<HTMLInputElement>(null);
+  const counter = !kiosk && mode === 'pickup';
+  const bookingCode = kiosk ? kioskCode : auth.counterPickup?.bookingCode ?? state?.bookingCode ?? '';
+  const result = counter ? auth.counterPickup?.result : localResult;
+  const busy = counter ? Boolean(auth.counterPickup?.busy) : localBusy;
+
+  useEffect(() => {
+    if (!state?.bookingCode) return;
+    const draft = { bookingCode: state.bookingCode, unconfirmed: state.unconfirmed };
+    auth.setCounterPickup(current => current ?? draft);
+    navigate(location.pathname + location.search, { replace: true, state: null });
+  }, [state, auth.setCounterPickup, location.pathname, location.search, navigate]);
 
   function touch() {
     deadline.current = Date.now() + 90_000;
@@ -112,12 +131,15 @@ export function PrintTickets({ kiosk = false }: { kiosk?: boolean }) {
   function reset() {
     currentRequest.current?.abort();
     currentRequest.current = null;
-    setBookingCode('');
-    setTicketCode('');
-    setVerified(false);
-    setResult(undefined);
+    if (counter) auth.setCounterPickup(null);
+    else if (kiosk) setKioskCode('');
+    else {
+      setTicketCode('');
+      setVerified(false);
+    }
+    setLocalResult(undefined);
     setProblem('');
-    setBusy(false);
+    setLocalBusy(false);
     touch();
     input.current?.focus();
   }
@@ -140,37 +162,69 @@ export function PrintTickets({ kiosk = false }: { kiosk?: boolean }) {
     finally { setPrinting(false); touch(); }
   }
 
+  async function submitCounterPickup() {
+    const draft = auth.counterPickup;
+    if (counterSubmitting.current || !draft || draft.busy || draft.result || !draft.bookingCode.trim()) return;
+    const pendingPickup = { ...draft, busy: true };
+    counterSubmitting.current = true;
+    auth.setCounterPickup(pendingPickup);
+    setProblem('');
+    try {
+      const response = await auth.authorized<Pickup>('/counter/pickup', {
+        body: { bookingCode: draft.bookingCode.trim().toUpperCase() },
+      });
+      auth.setCounterPickup(current => current === pendingPickup
+        ? { bookingCode: response.bookingCode, result: response } : current);
+      const pending = pendingReservation();
+      if (pending?.hold.bookingCode === response.bookingCode) sessionStorage.removeItem(pendingKey);
+    } catch (failure) {
+      auth.setCounterPickup(current => current === pendingPickup ? draft : current);
+      setProblem(pickupProblem(failure));
+    } finally {
+      counterSubmitting.current = false;
+    }
+  }
+
+  function switchMode(next: 'pickup' | 'reprint') {
+    if (mode === next) return;
+    setTicketCode('');
+    setVerified(false);
+    setLocalResult(undefined);
+    setProblem('');
+    setMode(next);
+  }
+
   async function submit(event: FormEvent) {
     event.preventDefault();
+    if (counter) {
+      await submitCounterPickup();
+      return;
+    }
     if (currentRequest.current || (mode === 'reprint' && !verified)) return;
     const code = bookingCode.trim().toUpperCase();
     const replacement = ticketCode.trim().toUpperCase();
     const controller = new AbortController();
     currentRequest.current = controller;
-    setResult(undefined);
+    setLocalResult(undefined);
     setProblem('');
-    setBusy(true);
+    setLocalBusy(true);
     touch();
     try {
       const response = kiosk
         ? await request<Pickup>('/kiosk/pickup', { body: { bookingCode: code }, signal: controller.signal })
-        : mode === 'pickup'
-          ? await auth.authorized<Pickup>('/counter/pickup', { body: { bookingCode: code }, signal: controller.signal })
-          : await auth.authorized<Pickup>('/tickets/' + encodeURIComponent(replacement) + '/reprint', { body: {}, signal: controller.signal });
+        : await auth.authorized<Pickup>('/tickets/' + encodeURIComponent(replacement) + '/reprint', { body: {}, signal: controller.signal });
       if (controller.signal.aborted) return;
-      setResult(response);
+      setLocalResult(response);
       const pending = pendingReservation();
       if (!kiosk && pending?.hold.bookingCode === response.bookingCode) sessionStorage.removeItem(pendingKey);
     } catch (failure) {
       if (!controller.signal.aborted) {
-        setProblem(failure instanceof ApiError && (failure.status === 0 || failure.status >= 500)
-          ? 'Pickup is unconfirmed. Check with staff before trying again.'
-          : errorText(failure));
+        setProblem(pickupProblem(failure));
       }
     } finally {
       if (currentRequest.current === controller) {
         currentRequest.current = null;
-        setBusy(false);
+        setLocalBusy(false);
       }
     }
   }
@@ -179,13 +233,17 @@ export function PrintTickets({ kiosk = false }: { kiosk?: boolean }) {
     <div className="no-print">
       {kiosk && <Brand to="/kiosk" />}
       <PageHeading title={kiosk ? 'Ticket kiosk' : 'Ticket printing'} detail={kiosk ? 'Enter the booking reference from your paid order.' : undefined} />
-      {!kiosk && <div className="segmented" aria-label="Ticket printing actions">
-        <button disabled={busy} aria-pressed={mode === 'pickup'} onClick={() => { reset(); setMode('pickup'); }}>Pick up tickets</button>
-        <button disabled={busy} aria-pressed={mode === 'reprint'} onClick={() => { reset(); setMode('reprint'); }}>Reprint ticket</button>
+      {!kiosk && <div className="segmented print-modes" role="group" aria-label="Ticket printing actions">
+        <button disabled={busy} aria-pressed={mode === 'pickup'} onClick={() => switchMode('pickup')}>Pick up tickets</button>
+        <button disabled={busy} aria-pressed={mode === 'reprint'} onClick={() => switchMode('reprint')}>Reprint ticket</button>
       </div>}
-      {state?.unconfirmed && !result && <div className="state"><p>Payment is unconfirmed. Successful pickup marks the tickets as printed.</p></div>}
+      {counter && auth.counterPickup?.unconfirmed && <div className="state"><p>Payment is unconfirmed. Successful pickup marks the tickets as printed.</p></div>}
       <form className="panel form" onSubmit={submit}>
-        {mode === 'pickup' ? <label>Booking reference<input ref={input} name="bookingCode" autoComplete="off" required maxLength={16} value={bookingCode} onChange={event => { setBookingCode(event.target.value); touch(); }} /></label> :
+        {mode === 'pickup' ? <label>Booking reference<input ref={input} name="bookingCode" autoComplete="off" required maxLength={16} value={bookingCode} readOnly={busy || Boolean(result)} onChange={event => {
+          const value = event.target.value;
+          if (kiosk) { setKioskCode(value); touch(); }
+          else auth.setCounterPickup(value ? { bookingCode: value } : null);
+        }} /></label> :
           <>
             <label>Ticket code<input ref={input} name="ticketCode" autoComplete="off" required maxLength={20} value={ticketCode} onChange={event => setTicketCode(event.target.value)} /></label>
             <label className="radio"><input type="checkbox" checked={verified} onChange={event => setVerified(event.target.checked)} /> I verified the ticket holder in person</label>
@@ -198,7 +256,8 @@ export function PrintTickets({ kiosk = false }: { kiosk?: boolean }) {
       {idle && <div className="state" role="status"><p>The kiosk will reset in 15 seconds.</p><button className="button secondary" onClick={touch}>Continue</button></div>}
     </div>
     {result && <PrintPreview result={result} print={print} />}
-    {(result || busy || problem || bookingCode || ticketCode) && <button className="button secondary no-print" onClick={reset}>{kiosk ? 'Finish' : 'Start another pickup'}</button>}
+    {(result || busy || problem || (mode === 'pickup' ? bookingCode : ticketCode)) &&
+      <button className="button secondary no-print" disabled={counter && busy} onClick={reset}>{kiosk ? 'Finish' : counter ? 'Start another pickup' : 'Start another reprint'}</button>}
   </section>;
 }
 
