@@ -18,6 +18,7 @@ backend/                 API viết bằng NestJS và Prisma
   src/prisma/            schema.prisma, migration (gồm function, trigger, view viết tay), dữ liệu mẫu
   sql/tests/             File thử function, trigger, view, chạy bằng psql
 docs/                    Thiết kế cơ sở dữ liệu, danh sách API
+frontend/                Giao diện đặt vé, bán vé và soát vé
 tools/                   Script vẽ sơ đồ từ schema.dbml
 ```
 
@@ -31,6 +32,10 @@ tools/                   Script vẽ sơ đồ từ schema.dbml
 ## API
 
 - [docs/API.md](docs/API.md): danh sách API cho người làm web, kèm ví dụ dữ liệu thật
+
+## Chạy giao diện
+
+Khởi động API ở cổng 3100, sau đó chạy `npm ci` và `npm run dev` trong thư mục `frontend`. Xem [hướng dẫn frontend](frontend/README.md) để cấu hình địa chỉ API và mở các màn hình nhân viên hoặc kiosk.
 
 ## Vẽ lại sơ đồ
 

@@ -14,6 +14,7 @@ import {
 } from '@prisma/client';
 import bcrypt from 'bcryptjs';
 
+import { demoFilms, type FilmSeed } from './demo-films';
 import { PrismaService } from './prisma.service';
 
 const prisma = new PrismaService();
@@ -97,7 +98,7 @@ async function main() {
   await prisma.genre.createMany({ data: genreNames.map((name) => ({ name })) });
   const genreId = (name: string) => genreNames.indexOf(name) + 1;
 
-  const movieInputs = [
+  const fictionalFilms: FilmSeed[] = [
     {
       title: 'Biệt Đội Bầu Trời',
       genres: ['Hành động', 'Phiêu lưu'],
@@ -153,11 +154,13 @@ async function main() {
       releaseOffset: 10,
     },
   ];
+  const movieInputs = process.env.SEED_CATALOG === 'real' ? demoFilms : fictionalFilms;
   for (const movie of movieInputs) {
     await prisma.movie.create({
       data: {
         title: movie.title,
-        description: `Phim ${movie.genres.join(', ').toLowerCase()} của đạo diễn ${movie.director}`,
+        description: movie.description ?? `Phim ${movie.genres.join(', ').toLowerCase()} của đạo diễn ${movie.director}`,
+        posterUrl: movie.posterUrl,
         durationMin: movie.durationMin,
         releaseDate: new Date(`${vnDate(movie.releaseOffset)}T00:00:00Z`),
         ageRating: movie.ageRating,
