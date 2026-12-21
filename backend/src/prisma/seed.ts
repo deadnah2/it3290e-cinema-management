@@ -14,7 +14,9 @@ import {
 } from '@prisma/client';
 import bcrypt from 'bcryptjs';
 
+import { type FilmSeed, demoFilms } from './demo-films';
 import { PrismaService } from './prisma.service';
+import { seedPopularCatalog } from './seed-popular-catalog';
 
 const prisma = new PrismaService();
 
@@ -97,7 +99,7 @@ async function main() {
   await prisma.genre.createMany({ data: genreNames.map((name) => ({ name })) });
   const genreId = (name: string) => genreNames.indexOf(name) + 1;
 
-  const movieInputs = [
+  const fictionalFilms: FilmSeed[] = [
     {
       title: 'Biệt Đội Bầu Trời',
       genres: ['Hành động', 'Phiêu lưu'],
@@ -153,11 +155,16 @@ async function main() {
       releaseOffset: 10,
     },
   ];
+  const movieInputs =
+    process.env.SEED_CATALOG === 'real' ? demoFilms : fictionalFilms;
   for (const movie of movieInputs) {
     await prisma.movie.create({
       data: {
         title: movie.title,
-        description: `Phim ${movie.genres.join(', ').toLowerCase()} của đạo diễn ${movie.director}`,
+        description:
+          movie.description ??
+          `Phim ${movie.genres.join(', ').toLowerCase()} của đạo diễn ${movie.director}`,
+        posterUrl: movie.posterUrl,
         durationMin: movie.durationMin,
         releaseDate: new Date(`${vnDate(movie.releaseOffset)}T00:00:00Z`),
         ageRating: movie.ageRating,
@@ -432,6 +439,10 @@ async function main() {
 
   // ===== Suất chiếu: 14 ngày trước đến 7 ngày sau =====
 
+  await seedPopularCatalog(prisma);
+  const popularShowtimes = await prisma.showtime.findMany({
+    select: { roomId: true, startTime: true, endTime: true },
+  });
   const slots = ['09:30', '13:00', '16:30', '20:00'];
   const showtimeData: {
     movieId: number;
@@ -462,6 +473,18 @@ async function main() {
                 : ScreenFormat.F2D
               : ScreenFormat.IMAX;
         const startTime = vnTime(date, slot);
+        const endTime = addMinutes(startTime, movie.durationMin + 15);
+        // Fit the original demo screenings around the popular programme.
+        if (
+          popularShowtimes.some(
+            (show) =>
+              show.roomId === room.roomId &&
+              show.startTime < endTime &&
+              show.endTime > startTime,
+          )
+        )
+          return;
+
         showtimeData.push({
           movieId: movie.movieId,
           roomId: room.roomId,
@@ -471,7 +494,7 @@ async function main() {
               ? LanguageVersion.dubbed
               : LanguageVersion.subtitle,
           startTime,
-          endTime: addMinutes(startTime, movie.durationMin + 15),
+          endTime,
           basePrice: basePriceOf(startTime, format),
         });
       });
