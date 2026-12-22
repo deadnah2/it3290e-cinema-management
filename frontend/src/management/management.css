@@ -20,6 +20,56 @@
 .op-side nav a svg { width:18px; height:18px; stroke-width:1.8; }
 .op-side nav a:hover,.op-profile:hover,.op-edit button:hover,.op-date button:hover { background:#ffffff0b; }
 .op-side nav a.active { background:#ffc58117; color:var(--accent); }
+
+/* Keep each admin page's primary actions in the same colour as its menu icon. */
+.ops[data-area="admin"] {
+  --section-accent: var(--accent);
+  --sky: #83caff;
+  --lilac: #c1a5ff;
+  --rose: #ff96b3;
+  --aqua: #67dfd1;
+  --peach: #ff9b78;
+}
+.ops[data-area="admin"] :is([data-section="reports"], [data-section="showtimes"]) { --section-accent: var(--sky); }
+.ops[data-area="admin"] :is([data-section="movies"], [data-section="genres"]) { --section-accent: var(--lilac); }
+.ops[data-area="admin"] :is([data-section="vouchers"], [data-section="ticketTypes"]) { --section-accent: var(--rose); }
+.ops[data-area="admin"] :is([data-section="cinemas"], [data-section="rooms"], [data-section="seatTypes"]) { --section-accent: var(--aqua); }
+.ops[data-area="admin"] [data-section="employees"] { --section-accent: var(--peach); }
+
+.ops[data-area="admin"] .op-side nav a {
+  gap: 11px;
+  min-height: 44px;
+  padding: 7px 11px;
+  color: #ebdfe2;
+}
+.ops[data-area="admin"] .op-side nav a svg {
+  flex: none;
+  width: 30px;
+  height: 30px;
+  padding: 6px;
+  border-radius: 8px;
+  color: var(--section-accent);
+  background: color-mix(in srgb, currentColor 11%, transparent);
+}
+.ops[data-area="admin"] .op-side nav a:is(:hover, :focus-visible) {
+  color: var(--section-accent);
+  background: color-mix(in srgb, var(--section-accent) 8%, transparent);
+}
+.ops[data-area="admin"] .op-side nav a.active {
+  color: var(--section-accent);
+  background: color-mix(in srgb, var(--section-accent) 15%, transparent);
+  font-weight: 700;
+}
+.ops[data-area="admin"] .op-side nav a.active svg {
+  background: var(--section-accent);
+  color: var(--ink);
+  stroke-width: 2.1;
+}
+.ops[data-area="admin"] main :is(.op-scope svg, .op-edit button:not(.danger):hover) { color: var(--section-accent); }
+.ops[data-area="admin"] main .primary { background: var(--section-accent); }
+.ops[data-area="admin"] main .primary:enabled:hover,
+.ops[data-area="admin"] main a.primary:hover { background: color-mix(in srgb, var(--section-accent) 78%, white); }
+
 .op-profile { padding:20px 6px; display:flex; gap:10px; align-items:center; margin-top:auto; border-top:1px solid var(--edge); }
 .op-profile b { display:grid; place-items:center; width:36px; height:36px; flex:none; border-radius:50%; background:#593938; color:#ffdcab; font-size:.78rem; }
 .op-profile b { text-transform: uppercase; }
@@ -60,6 +110,14 @@
 .op-stats article { display:grid; gap:7px; padding:19px; }
 .op-stats article:first-child { background:linear-gradient(115deg,#412627,#2a1d20); border-color:#73483e; }
 .op-stats article:first-child strong { color:var(--accent); }
+.ops[data-area="admin"] .op-stats article:nth-child(2) { --accent: var(--rose); }
+.ops[data-area="admin"] .op-stats article:nth-child(3) { --accent: var(--sky); }
+.ops[data-area="admin"] .op-stats article:nth-child(4) { --accent: var(--aqua); }
+.ops[data-area="admin"] .op-stats article {
+  background: linear-gradient(120deg, color-mix(in srgb, var(--accent) 11%, var(--surface)), var(--surface));
+  border-color: color-mix(in srgb, var(--accent) 24%, var(--surface));
+}
+.ops[data-area="admin"] .op-stats strong { color: var(--accent); }
 .op-stats span { font-size:.87rem; font-weight:560; color:#eadadc; }
 .op-stats strong { margin-top:3px; font-size:clamp(1.25rem,1.85vw,2rem); letter-spacing:-.045em; line-height:1.2; overflow-wrap:anywhere; }
 .op-chart { padding:21px 24px 15px; }

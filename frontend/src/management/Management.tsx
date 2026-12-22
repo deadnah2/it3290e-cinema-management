@@ -18,7 +18,7 @@ import {
   Users,
   X,
 } from 'lucide-react';
-import { Link, Navigate, NavLink, Route, Routes, useLocation } from 'react-router-dom';
+import { Link, Navigate, NavLink, Route, Routes, useLocation, useParams } from 'react-router-dom';
 import { useAuth } from '../auth';
 import { venueName } from '../format';
 import { Brand } from '../ui';
@@ -49,6 +49,7 @@ export default function Management({ area }: { area: Area }) {
   const [menu, open] = useState(false);
   const [notice, notify] = useState('');
   const { pathname } = useLocation();
+  const { '*': section } = useParams();
   useEffect(() => {
     open(false);
     notify('');
@@ -64,7 +65,7 @@ export default function Management({ area }: { area: Area }) {
   const home = '/' + area;
   const title = admin ? 'Chain admin' : 'Cinema manager';
   return (
-    <div className="ops">
+    <div className="ops" data-area={area}>
       <aside className="op-side">
         <div className="op-brand">
           <Brand to={home} />
@@ -79,7 +80,7 @@ export default function Management({ area }: { area: Area }) {
               <LayoutDashboard />
               Overview
             </NavLink>
-            <NavLink to={home + '/reports'}>
+            <NavLink to={home + '/reports'} data-section="reports">
               <ChartColumn />
               Reports
             </NavLink>
@@ -87,7 +88,7 @@ export default function Management({ area }: { area: Area }) {
               <>
                 <span>Catalogue</span>
                 {catalog.map(([key, label, Icon]) => (
-                  <NavLink key={key} to={home + '/' + key}>
+                  <NavLink key={key} to={home + '/' + key} data-section={key}>
                     <Icon />
                     {label}
                   </NavLink>
@@ -96,12 +97,12 @@ export default function Management({ area }: { area: Area }) {
             )}
             <span>Operations</span>
             {operations.map(([key, label, Icon]) => (
-              <NavLink key={key} to={home + '/' + key}>
+              <NavLink key={key} to={home + '/' + key} data-section={key}>
                 <Icon />
                 {label}
               </NavLink>
             ))}
-            <NavLink to={home + '/employees'}>
+            <NavLink to={home + '/employees'} data-section="employees">
               <Users />
               {admin ? 'Employees' : 'Team'}
             </NavLink>
@@ -138,7 +139,7 @@ export default function Management({ area }: { area: Area }) {
           </Link>
         </div>
       </aside>
-      <main>
+      <main data-section={section}>
         <div className="op-scope">
           <span>
             <MapPin size={15} />
