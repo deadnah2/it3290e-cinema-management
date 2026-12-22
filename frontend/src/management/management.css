@@ -81,7 +81,7 @@
  display:flex; align-items:center; justify-content:space-between; gap:14px; flex-wrap:wrap;
 }
 .op-scope { padding:26px 0 19px; border-bottom:1px solid var(--edge); }
-.op-scope span,.op-chart-note,.op-stats span,.op-legend span { display:flex; align-items:center; gap:8px; }
+.op-scope span,.op-stats span,.op-legend span { display:flex; align-items:center; gap:8px; }
 .op-scope span { font-size:.88rem; font-weight:600; }
 .op-scope svg,.op-stats svg,.op-rank { color:var(--accent); }
 .op-title { margin:28px 0 23px; }
@@ -126,16 +126,16 @@
 .op-tabs button[aria-pressed=true] { color:var(--accent); background:#422d2c; }
 .op-plot { height:154px; display:flex; margin:35px 0 39px; border-bottom:1px solid #ffffff26;
   background:linear-gradient(to bottom,#ffffff11 1px,transparent 1px) 0 0/100% 25%; }
-.op-plot button { display:flex; flex:1; justify-content:center; align-items:end; min-width:0; position:relative; }
+.op-plot-bar { display:flex; flex:1; justify-content:center; align-items:end; min-width:0; position:relative; }
 .op-plot i { width:min(65%,52px); min-height:3px; background:linear-gradient(#ffc382,#dd8059); border-radius:5px 5px 0 0; }
-.op-plot button:is(:hover,:focus-visible,[aria-pressed=true]) i { background:var(--mint); }
-.op-plot small { font-size:.73rem; position:absolute; top:calc(100% + 8px); }
+.op-plot button:is(:hover,:focus-visible) i,.op-plot-bar[data-selected] i { background:var(--mint); }
+.op-plot small { font-size:.73rem; white-space:nowrap; position:absolute; top:calc(100% + 8px); }
 .op-plot span { visibility:hidden; white-space:nowrap; background:#fff2dd; color:var(--ink); position:absolute; z-index:2; top:-26px; border-radius:5px; padding:4px 7px; font-size:.79rem; font-weight:700; }
 .op-plot button:is(:hover,:focus-visible) span { visibility:visible; }
 .op-plot button:nth-child(-n+4) span { left:0; }
 .op-plot button:nth-last-child(-n+3) span { right:0; }
-.op-chart-note { min-height:23px; color:var(--quiet); font-size:.79rem; }
-.op-chart-note button { color:var(--accent); }
+.op-chart-filter { display:flex; align-items:center; flex-wrap:wrap; gap:8px 12px; color:var(--quiet); font-size:.875rem; }
+.ops .op-chart-filter select { min-height:44px; max-width:100%; }
 .op-subtitle { margin:26px 0 12px; }
 .op-table { overflow:auto; }
 .op-table table { width:100%; text-align:left; border-collapse:collapse; font-size:.875rem; }
@@ -222,6 +222,7 @@
   .op-tools label input[type=date] { flex:1; }
   .op-table td,.op-table th { padding:12px; }
   .op-plot small { font-size:.64rem; }
+  .op-chart-filter select { width:100%; }
   .op-fields { grid-template-columns:minmax(0,1fr); padding:17px; }
   .op-dialog header,.op-dialog footer { padding:14px 17px; }
   .op-toast { left:16px; right:16px; bottom:16px; }

@@ -2,8 +2,8 @@ import { ArrowRight, CalendarDays, Clock3, MapPin, Phone, Play, Search, X } from
 import { useRef } from 'react';
 import { Link, useParams, useSearchParams } from 'react-router-dom';
 import { request, query, type Cinema, type CinemaDetails, type Genre, type Movie, type MovieDetails, type Schedule, type Showtime } from './api';
-import { catalogLabel, venueName, clock, dateOnly, language, money, screeningDate, screeningTime, today } from './format';
-import { PageHeading, Poster, Status, useLoad } from './ui';
+import { catalogLabel, venueName, clock, dateOnly, language, money, screeningDate, screeningTime, shortDate, today } from './format';
+import { PageHeading, Poster, RouteHeading, Status, useLoad } from './ui';
 
 export function Movies() {
   const [params, setParams] = useSearchParams();
@@ -22,7 +22,7 @@ export function Movies() {
   return <>
     <section className="hero">
       <div className="hero-body container-xl">
-        <h1>Meet me<br /><em>at the movies.</em></h1>
+        <RouteHeading title="Movies">Meet me<br /><em>at the movies.</em></RouteHeading>
         <p>Find your next film and pick your seats.</p>
         <a className="button primary" href="#movies">Browse movies <ArrowRight size={18} aria-hidden="true" /></a>
       </div>
@@ -82,7 +82,11 @@ export function MovieDetail() {
   const { movieId } = useParams();
   const path = '/movies/' + movieId;
   const movie = useLoad(path, signal => request<MovieDetails>(path, { signal }));
-  if (!movie.data) return <section className="container-xl section"><Link className="text-link" to="/movies">← Back to movies</Link><Status error={movie.error} retry={movie.error != null ? movie.retry : undefined} /></section>;
+  if (!movie.data) return <section className="container-xl section">
+    <Link className="text-link" to="/movies">← Back to movies</Link>
+    {movie.error != null && <PageHeading title="Movie details" />}
+    <Status error={movie.error} retry={movie.error != null ? movie.retry : undefined} />
+  </section>;
   const film = movie.data;
   const release = film.releaseDate.slice(0, 10);
   const firstDate = film.nextShowtime ? screeningDate(film.nextShowtime) : release > today() ? release : today();
@@ -121,7 +125,10 @@ export function CinemaDetail() {
         {cinema.data.rooms.map(room => <span className="pill" key={room.roomId}>{room.name} · {room.roomType}</span>)}
       </div>}
       <SchedulePicker cinemaId={cinema.data.cinemaId} />
-    </> : <Status error={cinema.error} retry={cinema.error != null ? cinema.retry : undefined} />}
+    </> : <>
+      {cinema.error != null && <PageHeading title="Cinema details" />}
+      <Status error={cinema.error} retry={cinema.error != null ? cinema.retry : undefined} />
+    </>}
   </section>;
 }
 
@@ -140,7 +147,8 @@ export function SchedulePicker({ movieId, cinemaId, staff = false, initialDate =
 }) {
   const [params, setParams] = useSearchParams();
   const inputDate = params.get('date');
-  const date = inputDate && /^\d{4}-\d{2}-\d{2}$/.test(inputDate) && inputDate >= today() ? inputDate : initialDate;
+  const date = inputDate && /^\d{4}-\d{2}-\d{2}$/.test(inputDate) && Number.isFinite(Date.parse(inputDate)) &&
+    inputDate >= today() ? inputDate : initialDate;
   const endpoint = '/showtimes' + query({ date, cinemaId, movieId });
   const schedule = useLoad(endpoint, signal => request<Schedule[]>(endpoint, { signal }));
   const firstDay = Date.parse(date) - Date.parse(today()) >= 7 * 86400000 ? date : today();
@@ -162,11 +170,14 @@ export function SchedulePicker({ movieId, cinemaId, staff = false, initialDate =
     </Link>)}</div>;
   }
   return <div className="schedule" id="lich-chieu" tabIndex={-1}>
-    <div className="section-top"><h2>Showtimes</h2><label className="date-field"><CalendarDays size={17} aria-hidden="true" /><input type="date" min={today()} aria-label="Screening date" value={date} onChange={e => setDate(e.target.value)} /></label></div>
+    <div className="section-top">
+      <div><h2>Showtimes</h2><time className="schedule-date" dateTime={date}>{dateOnly(date)}</time></div>
+      <label className="date-field"><CalendarDays size={17} aria-hidden="true" /><input type="date" min={today()} aria-label="Screening date" value={date} onChange={e => setDate(e.target.value)} /></label>
+    </div>
     <div className="day-strip" role="group" aria-label="Upcoming dates">
       {dates.map(day => <button key={day} type="button" aria-pressed={day === date} onClick={() => setDate(day)}>
         <span>{day === today() ? 'Today' : new Intl.DateTimeFormat('en-GB', { weekday: 'short', timeZone: 'Asia/Ho_Chi_Minh' }).format(new Date(day + 'T12:00:00+07:00'))}</span>
-        <strong>{dateOnly(day).slice(0, 5)}</strong>
+        <strong>{shortDate(day)}</strong>
       </button>)}
     </div>
     {schedule.error != null ? <Status error={schedule.error} retry={schedule.retry} /> : !schedule.data ? <Status /> :

@@ -214,7 +214,7 @@ export function Account() {
   const { user, signOut } = useAuth();
   if (!user) return null;
   return <section className="container-xl section narrow">
-    <PageHeading title={user.fullName} detail="Account details" />
+    <PageHeading title={user.fullName} detail="Account details" pageTitle="Account" />
     <div className="panel">
       <dl className="details">
         <dt>Email</dt><dd>{user.email}</dd>

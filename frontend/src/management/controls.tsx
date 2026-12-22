@@ -1,8 +1,9 @@
 import { useEffect, useId, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { Pencil, Plus, Search, Trash2, X } from 'lucide-react';
+import { useMatch } from 'react-router-dom';
 import { ApiError, errorText } from '../api';
 import { useAuth } from '../auth';
-import { useLoad } from '../ui';
+import { RouteHeading, useLoad } from '../ui';
 
 export function useResource<T>(path: string) {
   const { authorized } = useAuth();
@@ -10,10 +11,11 @@ export function useResource<T>(path: string) {
 }
 
 export function Title({ title, detail, children }: { title: string; detail?: string; children?: ReactNode }) {
+  const area = useMatch('/admin/*') ? 'Admin' : 'Manager';
   return (
     <div className="op-title">
       <div>
-        <h1>{title}</h1>
+        <RouteHeading title={title + ' · ' + area}>{title}</RouteHeading>
         {detail && <p>{detail}</p>}
       </div>
       {children}

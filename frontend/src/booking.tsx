@@ -1,6 +1,6 @@
-import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { Link, useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom';
-import { Armchair, ArrowRight, Banknote, Check, ChevronRight, Clock3, CreditCard, Minus, Plus, ShoppingBag, Wallet } from 'lucide-react';
+import { Armchair, ArrowRight, Banknote, Check, ChevronLeft, ChevronRight, Clock3, CreditCard, Minus, Plus, ShoppingBag, Wallet } from 'lucide-react';
 import { ApiError, errorText, query, request, type Hold, type PaymentMethod, type Product, type Quote, type Schedule, type Seat, type SeatType, type Showtime, type TicketType } from './api';
 import { draftKey, ownerOf, pendingKey, useAuth } from './auth';
 import { catalogLabel, venueName, money, paymentNames, screeningTime } from './format';
@@ -48,6 +48,71 @@ function availableSelection(selection: Draft['seats'], seats: Seat[], types: Tic
   }));
 }
 
+type SeatRange = { first: number; last: number; canGoLeft: boolean; canGoRight: boolean };
+
+function SeatViewport({ columns, children }: { columns: number[]; children: ReactNode }) {
+  const id = useId();
+  const viewport = useRef<HTMLDivElement>(null);
+  const [range, setRange] = useState<SeatRange | null>(null);
+
+  const measure = useCallback(() => {
+    const element = viewport.current!;
+    const row = element.querySelector('.seat-row');
+    if (!row || element.scrollWidth - element.clientWidth <= 1) {
+      setRange(null);
+      return;
+    }
+
+    const left = row.firstElementChild!.getBoundingClientRect().right;
+    const right = element.getBoundingClientRect().left + element.clientWidth;
+    const visible = Array.from(row.children).slice(1).flatMap((seat, index) => {
+      const bounds = seat.getBoundingClientRect();
+      return bounds.left >= left - 1 && bounds.right <= right + 1 ? [index] : [];
+    });
+    if (!visible.length) return;
+
+    const first = visible[0];
+    const last = visible[visible.length - 1];
+    const canGoLeft = element.scrollLeft > 1;
+    const canGoRight = element.scrollWidth - element.clientWidth - element.scrollLeft > 1;
+    setRange(old => old && old.first === first && old.last === last &&
+      old.canGoLeft === canGoLeft && old.canGoRight === canGoRight
+      ? old : { first, last, canGoLeft, canGoRight });
+  }, []);
+
+  useLayoutEffect(() => {
+    const element = viewport.current!;
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(element);
+    observer.observe(element.firstElementChild!);
+    return () => observer.disconnect();
+  }, [measure]);
+
+  function move(direction: -1 | 1) {
+    if (!range || !(direction < 0 ? range.canGoLeft : range.canGoRight)) return;
+    const element = viewport.current!;
+    const [, first, second] = element.querySelector('.seat-row')!.children;
+    const stride = second.getBoundingClientRect().left - first.getBoundingClientRect().left;
+    element.scrollBy({ left: direction * stride * Math.max(1, range.last - range.first) });
+  }
+
+  return <>
+    {range && <div className="seat-map-controls" role="group" aria-label="Seat map navigation">
+      <button className="button secondary" type="button" aria-label="Scroll seats left" aria-controls={id}
+        aria-disabled={!range.canGoLeft} onClick={() => move(-1)}><ChevronLeft size={19} aria-hidden="true" /></button>
+      <p id={id + '-range'} role="status">Seats {columns[range.first]}{range.first !== range.last && '–' + columns[range.last]} of {columns.at(-1)}</p>
+      <button className="button secondary" type="button" aria-label="Scroll seats right" aria-controls={id}
+        aria-disabled={!range.canGoRight} onClick={() => move(1)}><ChevronRight size={19} aria-hidden="true" /></button>
+    </div>}
+    <div className="screen">Screen</div>
+    <div className="seat-scroll" id={id} ref={viewport} onScroll={measure} role="region"
+      aria-label="Seat map" aria-describedby={range ? id + '-range' : undefined} tabIndex={0}>
+      <div className="seat-map">{children}</div>
+    </div>
+  </>;
+}
+
 export function BookSeats({ staff = false }: { staff?: boolean }) {
   const { showtimeId } = useParams();
   const [params] = useSearchParams();
@@ -75,8 +140,8 @@ export function BookSeats({ staff = false }: { staff?: boolean }) {
   });
 
   return <section className="container-xl section"><Link className="text-link" to={scheduleURL}>← Back to showtimes</Link>
-    {data.error != null ? <Status error={data.error} retry={data.retry} /> : data.data === undefined ? <Status /> : !data.data
-      ? <Status>This screening is no longer available. Choose another showtime.</Status>
+    {data.error != null ? <><PageHeading title="Choose seats" /><Status error={data.error} retry={data.retry} /></> : data.data === undefined ? <Status /> : !data.data
+      ? <><PageHeading title="Screening unavailable" /><Status>This screening is no longer available. Choose another showtime.</Status></>
       : <OrderBuilder key={path} {...data.data} staff={staff} path={path} schedule={scheduleURL} />}
   </section>;
 }
@@ -193,14 +258,12 @@ function OrderBuilder({ show, seats: initialSeats, venue, ticketTypes, seatTypes
 
   return <>
     <BookingProgress step="Seats" staff={staff} />
-    <PageHeading title={show.movie.title} detail={venueName(venue.name) + ' · ' + show.roomName + ' · ' + screeningTime(show.startTime)} />
+    <PageHeading title={show.movie.title} pageTitle={'Choose seats for ' + show.movie.title} detail={venueName(venue.name) + ' · ' + show.roomName + ' · ' + screeningTime(show.startTime)} />
     <form className="booking-layout" onSubmit={hold}>
       <div className="stack">
         <div className="panel">
           <h2><Armchair size={21} /> Choose seats</h2>
-          <p className="seat-map-hint" id="seat-map-hint">Scroll across the seat map if needed.</p>
-          <div className="screen">Screen</div>
-          <div className="seat-scroll" role="region" aria-label="Seat map" aria-describedby="seat-map-hint" tabIndex={0}><div className="seat-map">
+          <SeatViewport columns={columns}>
             {rows.map(row => <div className="seat-row" key={row}><span className="row-label">{row}</span>
               {columns.map(column => {
                 const seat = seats.find(item => item.seatRow === row && item.seatNumber === column);
@@ -212,11 +275,14 @@ function OrderBuilder({ show, seats: initialSeats, venue, ticketTypes, seatTypes
                 return <button type="button" key={column} disabled={disabled} aria-pressed={chosen}
                   aria-label={'Seat ' + column + ', row ' + row + ', ' + seat.seatType + ', ' + (unavailablePair ? 'Pair unavailable' : seatStatus[seat.status]) + ', ' + money(show.basePrice + seat.surcharge)}
                   className={'seat seat-' + seat.status + (seat.isCouple ? ' couple' : seat.surcharge ? ' vip' : '')}
-                  onClick={() => toggle(seat)}>{seat.status === 'available' && !unavailablePair ? column : <span aria-hidden="true">×</span>}</button>;
+                  onClick={() => toggle(seat)}>
+                  {seat.status === 'available' && !unavailablePair ? <>{column}{chosen && <Check size={12} aria-hidden="true" />}</>
+                    : <span aria-hidden="true">×</span>}
+                </button>;
               })}
             </div>)}
-          </div></div>
-          <div className="seat-legend"><span><i /> Available</span><span><i className="chosen" /> Selected</span><span><i className="held" /> Held</span><span><i className="unavailable" /> Sold / Out of service</span></div>
+          </SeatViewport>
+          <div className="seat-legend"><span><i /> Available</span><span><i className="chosen"><Check size={11} aria-hidden="true" /></i> Selected</span><span><i className="held" /> Held</span><span><i className="unavailable" /> Sold / Out of service</span></div>
           <p className="muted">{seatTypes.map(type => type.name + (type.surcharge ? ' +' + money(type.surcharge) : '')).join(' · ')}</p>
           {lost.length > 0 && <p className="error" role="status">Seats changed: {lost.map(id => seats.find(seat => seat.seatId === Number(id))).map(seat => seat ? seatLabel(seat) : '').filter(Boolean).join(', ')}. Review your selection.</p>}
         </div>

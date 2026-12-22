@@ -1,7 +1,7 @@
-import { useState } from 'react';
-import { ArrowUpRight, CalendarRange, ChartNoAxesCombined, CircleDollarSign, ScanLine, Ticket } from 'lucide-react';
+import { useEffect, useRef, useState } from 'react';
+import { ArrowUpRight, ChartNoAxesCombined, CircleDollarSign, ScanLine, Ticket } from 'lucide-react';
 import { Link } from 'react-router-dom';
-import { dateOnly, money, today, venueName } from '../format';
+import { dateOnly, money, shortDate, today, venueName } from '../format';
 import { Status, useLoad } from '../ui';
 import { Grid, Title, useResource } from './controls';
 import { addDays, rankedFilms, totals } from './metrics';
@@ -22,6 +22,51 @@ export function CinemaFilter({ site, change }: { site: string; change: (site: st
       ))}
     </select>
   );
+}
+
+type ChartDay = { day: string; revenue: number; sold: number };
+
+function DailyPlot({ days, metric, selected, select }: {
+  days: ChartDay[];
+  metric: 'revenue' | 'sold';
+  selected: string;
+  select: (day: string) => void;
+}) {
+  const plot = useRef<HTMLDivElement>(null);
+  const [width, setWidth] = useState(0);
+
+  useEffect(() => {
+    const element = plot.current!;
+    const observer = new ResizeObserver(([entry]) => setWidth(entry.contentRect.width));
+    observer.observe(element);
+    return () => observer.disconnect();
+  }, []);
+
+  const interactive = width >= days.length * 24;
+  const Day = interactive ? 'button' : 'div';
+  const max = Math.max(1, ...days.map((day) => day[metric]));
+  const tickInterval = Math.max(1, Math.ceil(days.length / (width < 440 ? 4 : 7)));
+
+  return <div className="op-plot" ref={plot}
+    role={interactive ? 'group' : undefined}
+    aria-label={interactive ? 'Daily chart, select a day to filter top films' : undefined}
+    aria-hidden={interactive ? undefined : true}>
+    {days.map((day, i) => {
+      const value = metric === 'revenue' ? money(day.revenue) : String(day.sold);
+      const active = day.day === selected;
+      const control = interactive ? {
+        type: 'button' as const,
+        'aria-pressed': active,
+        'aria-label': dateOnly(day.day) + ' · ' + value,
+        onClick: () => select(active ? '' : day.day),
+      } : {};
+      return <Day className="op-plot-bar" key={day.day} data-selected={active || undefined} {...control}>
+        {interactive && <span aria-hidden="true">{value}</span>}
+        <i style={{ height: (100 * day[metric]) / max + '%' }} />
+        {i % tickInterval === 0 && <small aria-hidden="true">{shortDate(day.day)}</small>}
+      </Day>;
+    })}
+  </div>;
 }
 
 export function Dashboard({ admin }: { admin: boolean }) {
@@ -48,7 +93,6 @@ export function Dashboard({ admin }: { admin: boolean }) {
     revenue: row.ticketRevenue,
     sold: row.ticketCount,
   }));
-  const max = Math.max(1, ...days.map((day) => day[metric]));
   const active = days.find((d) => d.day === selected);
   const summary = totals(result.data?.revenue ?? [], result.data?.occupancy ?? []);
   const films = rankedFilms(ranking.data ?? [], result.data?.occupancy ?? [], selected);
@@ -131,7 +175,7 @@ export function Dashboard({ admin }: { admin: boolean }) {
             <header>
               <div>
                 <h2>{metric === 'revenue' ? 'Daily ticket revenue' : 'Daily ticket sales'}</h2>
-                <small>
+                <small aria-live="polite">
                   {active
                     ? dateOnly(active.day) + ' · ' + value(active[metric])
                     : dateOnly(start) + ' – ' + dateOnly(end)}
@@ -145,28 +189,16 @@ export function Dashboard({ admin }: { admin: boolean }) {
                 ))}
               </div>
             </header>
-            <div className="op-plot" aria-label="Select a day to filter the film ranking">
-              {days.map((d, i) => (
-                <button
-                  key={d.day}
-                  aria-pressed={d.day === selected}
-                  aria-label={dateOnly(d.day) + ' ' + value(d[metric])}
-                  onClick={() => setSelected(selected === d.day ? '' : d.day)}
-                >
-                  <span>{value(d[metric])}</span>
-                  <i style={{ height: (100 * d[metric]) / max + '%' }} />
-                  <small>{i % Math.ceil(length / 7) === 0 || length === 7 ? dateOnly(d.day).slice(0, 5) : ''}</small>
-                </button>
-              ))}
-            </div>
-            <div className="op-chart-note">
-              <CalendarRange size={15} />
-              {active ? (
-                <button onClick={() => setSelected('')}>Clear day filter</button>
-              ) : (
-                'Select a day to see its top films.'
-              )}
-            </div>
+            <DailyPlot days={days} metric={metric} selected={selected} select={setSelected} />
+            <label className="op-chart-filter">
+              Filter top films by day
+              <select value={selected} onChange={(e) => setSelected(e.target.value)}>
+                <option value="">Full period</option>
+                {days.map((day) => <option value={day.day} key={day.day}>
+                  {dateOnly(day.day)} · {value(day[metric])}
+                </option>)}
+              </select>
+            </label>
           </section>
           <div className="op-subtitle">
             <h2>Top films</h2>

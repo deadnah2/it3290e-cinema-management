@@ -38,8 +38,14 @@ export function VenuePage({ admin, ...props }: VenueProps & { admin: boolean }) 
 function SelectVenue(props: VenueProps) {
   const sites = useResource<Cinema[]>('/cinemas');
   const [selected, setSelected] = useState<number>();
-  if (!sites.data) return <Status error={sites.error} retry={sites.error ? sites.retry : undefined} />;
-  if (!sites.data.length) return <Status>Add a cinema before setting up rooms and showtimes.</Status>;
+  if (!sites.data) return <>
+    {sites.error != null && <Title title={props.title} />}
+    <Status error={sites.error} retry={sites.error ? sites.retry : undefined} />
+  </>;
+  if (!sites.data.length) return <>
+    <Title title={props.title} />
+    <Status>Add a cinema before setting up rooms and showtimes.</Status>
+  </>;
   const cinemaId = selected ?? sites.data[0].cinemaId;
   return (
     <>
@@ -70,7 +76,10 @@ function VenueDetails({ section, cinemaId, title, notify }: VenueProps & { cinem
     ]);
     return { rooms, seatTypes, movies, cinemaId };
   });
-  if (!result.data) return <Status error={result.error} retry={result.error ? result.retry : undefined} />;
+  if (!result.data) return <>
+    {result.error != null && <Title title={title} />}
+    <Status error={result.error} retry={result.error ? result.retry : undefined} />
+  </>;
   const Page = section === 'showtimes' ? Showtimes : Rooms;
   return <Page venue={result.data} refresh={result.retry} title={title} notify={notify} />;
 }
@@ -125,7 +134,7 @@ function Showtimes({ venue, title, notify }: Props) {
   }
   return (
     <>
-      <Title title={title} detail="Schedule screenings in local time">
+      <Title title={title} detail={dateOnly(date) + ' · Vietnam time'}>
         {!!venue.rooms.length && !!venue.movies.length && <Add label="Add showtime" onClick={() => setEdit({})} />}
       </Title>
       <div className="op-tools">
@@ -325,6 +334,7 @@ function ShowFields({
       />
       {start && (
         <small className="full">
+          Starts {screeningTime(instant(start))} ·{' '}
           {movie.durationMin} min + 15 min cleaning · Room free at{' '}
           {screeningTime(new Date(Date.parse(instant(start)) + (movie.durationMin + 15) * 60000).toISOString())}
         </small>
@@ -345,7 +355,10 @@ export function EmployeeDirectory({ admin, notify }: { admin: boolean; notify: N
     ]);
     return { staff, cinemas };
   });
-  if (!result.data) return <Status error={result.error} retry={result.error ? result.retry : undefined} />;
+  if (!result.data) return <>
+    {result.error != null && <Title title={admin ? 'Employees' : 'Team'} />}
+    <Status error={result.error} retry={result.error ? result.retry : undefined} />
+  </>;
   return (
     <Team
       role={role}

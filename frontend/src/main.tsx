@@ -1,24 +1,16 @@
 import { createRoot } from 'react-dom/client';
 import { BrowserRouter, Link, NavLink, Navigate, Outlet, Route, Routes, useLocation } from 'react-router-dom';
-import { lazy, Suspense, useEffect } from 'react';
+import { lazy, Suspense } from 'react';
 import { Armchair, ArrowRight, Clapperboard, MapPin, Printer, QrCode, Ticket, UserRound } from 'lucide-react';
 import { Account, Guard, ownerOf, Session, SignIn, staffHome, useAuth } from './auth';
 import { BookSeats, Checkout, pendingReservation } from './booking';
 import { CinemaDetail, Cinemas, MovieDetail, Movies, SchedulePicker } from './discovery';
 import { BookingDetail, CheckIn, MyBookings, PrintTickets } from './tickets';
-import { Brand, PageHeading } from './ui';
+import { Brand, PageHeading, PageNavigation } from './ui';
 import { venueName } from './format';
 import './style.css';
 
 const Management = lazy(() => import('./management/Management'));
-
-function ScrollToPage() {
-  const { pathname, hash } = useLocation();
-  useEffect(() => {
-    if (!hash) window.scrollTo(0, 0);
-  }, [pathname, hash]);
-  return null;
-}
 
 function ResumeHold() {
   const { user } = useAuth();
@@ -91,8 +83,7 @@ function StaffLanding() {
 
 function App() {
   return <BrowserRouter>
-    <Session>
-      <ScrollToPage />
+    <PageNavigation><Session>
       <Routes>
         <Route element={<CustomerLayout />}>
           <Route index element={<Navigate to="/movies" replace />} />
@@ -135,7 +126,7 @@ function App() {
         </Route>
         <Route path="kiosk" element={<main><PrintTickets kiosk /></main>} />
       </Routes>
-    </Session>
+    </Session></PageNavigation>
   </BrowserRouter>;
 }
 

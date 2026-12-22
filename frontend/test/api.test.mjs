@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { ApiError, query, request } from '../src/api.ts';
-import { clock, dateOnly, screeningDate, screeningTime } from '../src/format.ts';
+import { clock, dateOnly, screeningDate, screeningTime, shortDate } from '../src/format.ts';
 
 const envelope = (code, data, message = 'success') => ({ message, code, params: null, data });
 
@@ -52,8 +52,9 @@ test('screening times use Vietnam time regardless of the system timezone', () =>
       assert.equal(clock('2026-12-21T16:15:00Z'), '23:15');
       assert.equal(screeningDate('2026-12-21T16:59:00Z'), '2026-12-21');
       assert.equal(screeningDate('2026-12-21T17:00:00Z'), '2026-12-22');
-      assert.equal(screeningTime('2026-12-21T18:15:00Z'), '01:15 · 22/12/2026');
-      assert.equal(dateOnly('2003-05-12T00:00:00Z'), '12/05/2003');
+      assert.equal(screeningTime('2026-12-21T18:15:00Z'), '01:15 · 22 Dec 2026');
+      assert.equal(dateOnly('2003-05-12T00:00:00Z'), '12 May 2003');
+      assert.equal(shortDate('2026-12-01'), '1 Dec');
     }
   } finally {
     if (original === undefined) delete process.env.TZ;

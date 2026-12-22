@@ -160,6 +160,7 @@ input::placeholder { color: #baa4a6; }
 .details dd { margin: 0; overflow-wrap: anywhere; }
 .schedule { margin-top: 32px; scroll-margin-top: 24px; border-top: 1px solid var(--line); padding-top: 24px; }
 .date-field { display: flex; align-items: center; gap: 7px; }
+.schedule-date { color: var(--muted); font-size: .9rem; }
 .day-strip { display: flex; gap: 9px; overflow-x: auto; padding: 4px 4px 12px; margin-bottom: 10px; }
 .day-strip button { min-width: 76px; display: grid; gap: 3px; padding: 8px 9px; border-radius: 8px; border: 1px solid var(--line); background: var(--panel); }
 .day-strip button span { color: var(--muted); font-size: .8rem; }
@@ -207,14 +208,16 @@ input::placeholder { color: #baa4a6; }
 .quantity button { display: grid; place-items: center; min-width: 44px; min-height: 44px; border: 1px solid var(--line); border-radius: 8px; }
 .quantity button:disabled { opacity: .4; }
 .quantity output { min-width: 2ch; text-align: center; }
-.seat-map-hint { margin-top: 6px; font-size: .875rem; }
+.seat-map-controls { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 12px; color: var(--muted); font-size: .875rem; }
+.seat-map-controls .button { width: 44px; min-height: 44px; padding: 0; flex: none; }
+.seat-map-controls .button[aria-disabled="true"] { opacity: .45; cursor: default; }
 .seat-scroll { overflow: auto; padding: 8px 4px 12px; scroll-padding-inline: 36px 10px; margin-top: 8px; border-radius: 8px; background: var(--ink); }
 .seat-map { width: max-content; min-width: 100%; }
 .screen { text-align: center; text-transform: uppercase; padding: 8px 12px; letter-spacing: .22em; font-size: .8rem; color: #ffe2c6; border-top: 2px solid var(--accent); background: linear-gradient(#d1836750, transparent); border-radius: 44% 44% 0 0; margin: 16px 14px 0; }
 .seat-row { display: flex; justify-content: center; gap: 7px; padding-bottom: 7px; }
 .row-label { position: sticky; left: 0; z-index: 1; background: var(--ink); display: grid; place-items: center; color: var(--muted); width: 25px; flex: none; }
 .seat, .seat-gap { width: 44px; height: 44px; flex: none; }
-.seat { border: 1px solid #765360; box-shadow: inset 0 -3px #0004; border-radius: 9px 9px 5px 5px; color: #fff2e6; background: #50353f; font-size: .87rem; }
+.seat { display: inline-flex; align-items: center; justify-content: center; gap: 2px; border: 1px solid #765360; box-shadow: inset 0 -3px #0004; border-radius: 9px 9px 5px 5px; color: #fff2e6; background: #50353f; font-size: .87rem; }
 .seat.vip { border-color: #e8a153; }
 .seat.couple { border-color: #e88aa4; }
 .seat-held { border-style: dashed; background: #4d4234; color: #f0c78f; }
@@ -224,7 +227,7 @@ input::placeholder { color: #baa4a6; }
 .seat-legend { display: flex; gap: 10px 17px; flex-wrap: wrap; align-items: center; color: var(--muted); font-size: .85rem; margin-block: 15px; }
 .seat-legend span { display: inline-flex; align-items: center; gap: 6px; }
 .seat-legend i { display: inline-block; width: 14px; height: 14px; background: #50353f; border: 1px solid #96576f; border-radius: 3px; }
-.seat-legend .chosen { background: var(--accent); }
+.seat-legend .chosen { display: inline-grid; place-items: center; background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
 .seat-legend .held { background: #4d4234; border: 1px dashed var(--accent); }
 .seat-legend .unavailable { background: #241a20; border-color: #a39196; }
 .ticket-option { display: grid; grid-template-columns: 45px 1fr auto; align-items: center; gap: 7px 10px; }

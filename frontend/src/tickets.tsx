@@ -60,7 +60,10 @@ export function BookingDetail() {
 
   return <section className="container-xl section narrow">
     <Link className="text-link" to="/account/bookings">← My tickets</Link>
-    {!order ? <Status error={result.error} retry={result.error != null ? result.retry : undefined} /> : order.status === 'pending' && !cancelled ?
+    {!order ? <>
+      {result.error != null && <PageHeading title="Booking details" />}
+      <Status error={result.error} retry={result.error != null ? result.retry : undefined} />
+    </> : order.status === 'pending' && !cancelled ?
       <>
         <PageHeading title={expired ? 'Seat hold expired' : 'Booking awaiting payment'} detail={order.bookingCode} />
         {expired ? <Link className="button secondary" to="/movies">Browse movies</Link> : <>
@@ -72,7 +75,7 @@ export function BookingDetail() {
             }}>Resume reservation</Link>}
         </>}
       </> : <>
-        <PageHeading title={order.showtime.movie.title} detail={venueName(order.showtime.room.cinema.name) + ' · ' + order.showtime.room.name + ' · ' + screeningTime(order.showtime.startTime)} />
+        <PageHeading title={order.showtime.movie.title} pageTitle={'Booking ' + order.bookingCode} detail={venueName(order.showtime.room.cinema.name) + ' · ' + order.showtime.room.name + ' · ' + screeningTime(order.showtime.startTime)} />
         <div className="panel order-code">
           <div><small>Booking reference{paid && !closed ? ' for ticket pickup' : ''}</small><code>{order.bookingCode}</code></div>
           <span className="pill">{paid ? 'Paid' : cancelled ? 'Screening cancelled' : 'Booking cancelled'}</span>
