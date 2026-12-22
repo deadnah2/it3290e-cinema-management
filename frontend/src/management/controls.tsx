@@ -197,6 +197,12 @@ export function Dialog({
     dialog.showModal();
     return () => dialog.close();
   }, []);
+
+  function dismiss() {
+    ref.current?.close();
+    close();
+  }
+
   async function save(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (busy) return;
@@ -205,7 +211,7 @@ export function Dialog({
     setError('');
     try {
       await submit(data);
-      close();
+      dismiss();
     } catch (err) {
       setError(typeof err === 'string' ? err : err instanceof ApiError && err.detail ? err.detail : errorText(err));
     } finally {
@@ -219,13 +225,13 @@ export function Dialog({
       aria-labelledby={titleId}
       onCancel={(e) => {
         e.preventDefault();
-        if (!busy) close();
+        if (!busy) dismiss();
       }}
     >
       <form onSubmit={save}>
         <header>
           <h2 id={titleId}>{title}</h2>
-          <button type="button" disabled={busy} aria-label="Close" onClick={close}>
+          <button type="button" disabled={busy} aria-label="Close" onClick={dismiss}>
             <X size={21} />
           </button>
         </header>
@@ -238,7 +244,7 @@ export function Dialog({
               {error}
             </p>
           )}
-          <button type="button" className="button secondary" onClick={close} disabled={busy}>
+          <button type="button" className="button secondary" onClick={dismiss} disabled={busy}>
             Back
           </button>
           <button type="submit" className={'button ' + (danger ? 'op-danger' : 'primary')} disabled={busy}>
