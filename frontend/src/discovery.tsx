@@ -1,8 +1,8 @@
 import { ArrowRight, CalendarDays, Clock3, MapPin, Phone, Play, Search, X } from 'lucide-react';
 import { useRef } from 'react';
 import { Link, useParams, useSearchParams } from 'react-router-dom';
-import { request, query, type Cinema, type Genre, type Movie, type Schedule, type Showtime } from './api';
-import { catalogLabel, venueName, clock, dateOnly, language, money, today } from './format';
+import { request, query, type Cinema, type CinemaDetails, type Genre, type Movie, type MovieDetails, type Schedule, type Showtime } from './api';
+import { catalogLabel, venueName, clock, dateOnly, language, money, screeningDate, screeningTime, today } from './format';
 import { PageHeading, Poster, Status, useLoad } from './ui';
 
 export function Movies() {
@@ -81,9 +81,11 @@ export function Cinemas() {
 export function MovieDetail() {
   const { movieId } = useParams();
   const path = '/movies/' + movieId;
-  const movie = useLoad(path, signal => request<Movie>(path, { signal }));
+  const movie = useLoad(path, signal => request<MovieDetails>(path, { signal }));
   if (!movie.data) return <section className="container-xl section"><Link className="text-link" to="/movies">← Back to movies</Link><Status error={movie.error} retry={movie.error != null ? movie.retry : undefined} /></section>;
   const film = movie.data;
+  const release = film.releaseDate.slice(0, 10);
+  const firstDate = film.nextShowtime ? screeningDate(film.nextShowtime) : release > today() ? release : today();
   const trailer = film.trailerUrl && /^https?:\/\//i.test(film.trailerUrl) ? film.trailerUrl : null;
   return <section className="container-xl section">
     <Link className="text-link" to="/movies">← Back to movies</Link>
@@ -97,23 +99,27 @@ export function MovieDetail() {
           {film.director && <><dt>Director</dt><dd>{film.director}</dd></>}
           {film.language && <><dt>Language</dt><dd>{catalogLabel(film.language)}</dd></>}
           <dt>Opens at Afterglow</dt><dd>{dateOnly(film.releaseDate)}</dd>
+          {film.nextShowtime && <><dt>Next screening</dt><dd>{screeningTime(film.nextShowtime)}</dd></>}
         </dl>
         <div className="actions"><a className="button primary" href="#lich-chieu">Find a showtime <ArrowRight size={18} aria-hidden="true" /></a>{trailer && <a className="button secondary" href={trailer} target="_blank" rel="noreferrer"><Play size={17} aria-hidden="true" /> Watch trailer</a>}</div>
       </div>
     </div>
-    <SchedulePicker movieId={film.movieId} />
+    <SchedulePicker movieId={film.movieId} initialDate={firstDate} />
   </section>;
 }
 
 export function CinemaDetail() {
   const { cinemaId } = useParams();
   const path = '/cinemas/' + cinemaId;
-  const cinema = useLoad(path, signal => request<Cinema>(path, { signal }));
+  const cinema = useLoad(path, signal => request<CinemaDetails>(path, { signal }));
   return <section className="container-xl section">
     <Link className="text-link" to="/cinemas">← Cinemas</Link>
     {cinema.data ? <>
       <PageHeading title={venueName(cinema.data.name)} detail={cinema.data.address + ', ' + cinema.data.city} />
       {cinema.data.hotline && <a className="text-link" href={'tel:' + cinema.data.hotline}><Phone size={16} /> {cinema.data.hotline}</a>}
+      {cinema.data.rooms.length > 0 && <div className="actions" role="group" aria-label="Screening rooms">
+        {cinema.data.rooms.map(room => <span className="pill" key={room.roomId}>{room.name} · {room.roomType}</span>)}
+      </div>}
       <SchedulePicker cinemaId={cinema.data.cinemaId} />
     </> : <Status error={cinema.error} retry={cinema.error != null ? cinema.retry : undefined} />}
   </section>;
@@ -129,14 +135,17 @@ function byMovie(shows: Showtime[]) {
   return [...films.values()];
 }
 
-export function SchedulePicker({ movieId, cinemaId, staff = false }: { movieId?: number; cinemaId?: number; staff?: boolean }) {
+export function SchedulePicker({ movieId, cinemaId, staff = false, initialDate = today() }: {
+  movieId?: number; cinemaId?: number; staff?: boolean; initialDate?: string;
+}) {
   const [params, setParams] = useSearchParams();
   const inputDate = params.get('date');
-  const date = inputDate && /^\d{4}-\d{2}-\d{2}$/.test(inputDate) ? inputDate : today();
+  const date = inputDate && /^\d{4}-\d{2}-\d{2}$/.test(inputDate) && inputDate >= today() ? inputDate : initialDate;
   const endpoint = '/showtimes' + query({ date, cinemaId, movieId });
   const schedule = useLoad(endpoint, signal => request<Schedule[]>(endpoint, { signal }));
+  const firstDay = Date.parse(date) - Date.parse(today()) >= 7 * 86400000 ? date : today();
   const dates = Array.from({ length: 7 }, (_, index) => {
-    const day = new Date(today() + 'T12:00:00+07:00');
+    const day = new Date(firstDay + 'T12:00:00+07:00');
     day.setUTCDate(day.getUTCDate() + index);
     return day.toISOString().slice(0, 10);
   });
@@ -155,8 +164,8 @@ export function SchedulePicker({ movieId, cinemaId, staff = false }: { movieId?:
   return <div className="schedule" id="lich-chieu" tabIndex={-1}>
     <div className="section-top"><h2>Showtimes</h2><label className="date-field"><CalendarDays size={17} aria-hidden="true" /><input type="date" min={today()} aria-label="Screening date" value={date} onChange={e => setDate(e.target.value)} /></label></div>
     <div className="day-strip" role="group" aria-label="Upcoming dates">
-      {dates.map((day, index) => <button key={day} type="button" aria-pressed={day === date} onClick={() => setDate(day)}>
-        <span>{index === 0 ? 'Today' : new Intl.DateTimeFormat('en-GB', { weekday: 'short', timeZone: 'Asia/Ho_Chi_Minh' }).format(new Date(day + 'T12:00:00+07:00'))}</span>
+      {dates.map(day => <button key={day} type="button" aria-pressed={day === date} onClick={() => setDate(day)}>
+        <span>{day === today() ? 'Today' : new Intl.DateTimeFormat('en-GB', { weekday: 'short', timeZone: 'Asia/Ho_Chi_Minh' }).format(new Date(day + 'T12:00:00+07:00'))}</span>
         <strong>{dateOnly(day).slice(0, 5)}</strong>
       </button>)}
     </div>

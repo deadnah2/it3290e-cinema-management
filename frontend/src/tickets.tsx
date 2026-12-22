@@ -19,10 +19,24 @@ export function MyBookings() {
     {list.error != null ? <Status error={list.error} retry={list.retry} /> : !list.data ? <Status /> :
       list.data.length ? <div className="stack">{list.data.map(order => <Link className="panel order-row" key={order.bookingCode} to={'/account/bookings/' + encodeURIComponent(order.bookingCode)}>
         <Poster title={order.title} src={order.posterUrl} />
-        <div><h2>{order.title}</h2><p>{venueName(order.cinemaName)} · {order.roomName}</p><p>{screeningTime(order.startTime)} · {order.ticketCount} tickets</p><code>{order.bookingCode}</code></div>
+        <div><h2>{order.title}</h2><p>{venueName(order.cinemaName)} · {order.roomName}</p><p>{screeningTime(order.startTime)} · {order.ticketCount} tickets</p>
+          {order.status === 'paid' && <p>{order.checkedInCount} of {order.ticketCount} checked in</p>}
+          <code>{order.bookingCode}</code></div>
         <div><span className="pill">{order.status === 'paid' ? 'Paid' : 'Cancelled / refunded'}</span><strong>{money(order.totalAmount)}</strong></div>
       </Link>)}</div> : <div className="state"><p>You don’t have any tickets yet.</p><Link className="button primary" to="/movies">Browse movies</Link></div>}
   </section>;
+}
+
+function useDeadline(deadline?: number) {
+  const [, refresh] = useState(0);
+  const remaining = deadline === undefined ? undefined : deadline - Date.now();
+  useEffect(() => {
+    if (remaining === undefined || remaining <= 0) return;
+    // A screening can be further away than the browser's maximum timer delay.
+    const timer = setTimeout(() => refresh(value => value + 1), Math.min(remaining, 86400000));
+    return () => clearTimeout(timer);
+  }, [remaining]);
+  return remaining !== undefined && remaining <= 0;
 }
 
 export function BookingDetail() {
@@ -32,32 +46,43 @@ export function BookingDetail() {
   const result = useLoad(endpoint, signal => auth.authorized<Order>(endpoint, { signal }));
   const pending = pendingReservation();
   const order = result.data;
+  const cancelled = order?.showtime.status === 'cancelled';
+  const paid = order?.status === 'paid' && !cancelled;
+  const expired = useDeadline(order?.holdExpiresAt ? Date.parse(order.holdExpiresAt) : undefined);
+  const closed = useDeadline(paid ? Date.parse(order.showtime.startTime) + 30 * 60000 : undefined);
   const matchingPending = pending && auth.user && pending.owner === ownerOf(auth.user) && pending.hold.bookingCode === bookingCode ? pending : null;
   useEffect(() => {
-    if (order && order.status !== 'pending' && matchingPending) {
+    if (order && (order.status !== 'pending' || cancelled || expired) && matchingPending) {
       sessionStorage.removeItem(pendingKey);
       void auth.refresh();
     }
-  }, [order?.bookingCode, order?.status]); // Only clear the hold when its server status is resolved.
+  }, [order?.bookingCode, order?.status, expired, cancelled]); // Only clear the hold when its server status is resolved.
 
   return <section className="container-xl section narrow">
     <Link className="text-link" to="/account/bookings">← My tickets</Link>
-    {!order ? <Status error={result.error} retry={result.error != null ? result.retry : undefined} /> : order.status === 'pending' ?
+    {!order ? <Status error={result.error} retry={result.error != null ? result.retry : undefined} /> : order.status === 'pending' && !cancelled ?
       <>
-        <PageHeading title="Booking awaiting payment" detail={order.bookingCode} />
-        {matchingPending && Date.parse(matchingPending.hold.holdExpiresAt) > Date.now() &&
-          <Link className="button secondary" to={'/checkout/' + matchingPending.hold.bookingId} onClick={() => sessionStorage.setItem(pendingKey, JSON.stringify({ ...matchingPending, uncertain: false }))}>Resume reservation</Link>}
+        <PageHeading title={expired ? 'Seat hold expired' : 'Booking awaiting payment'} detail={order.bookingCode} />
+        {expired ? <Link className="button secondary" to="/movies">Browse movies</Link> : <>
+          {order.holdExpiresAt && <p>Seats held until {screeningTime(order.holdExpiresAt)}</p>}
+          {matchingPending && order.holdExpiresAt &&
+            <Link className="button secondary" to={'/checkout/' + matchingPending.hold.bookingId} onClick={() => {
+              const hold = { ...matchingPending.hold, holdExpiresAt: order.holdExpiresAt };
+              sessionStorage.setItem(pendingKey, JSON.stringify({ ...matchingPending, hold, uncertain: false }));
+            }}>Resume reservation</Link>}
+        </>}
       </> : <>
         <PageHeading title={order.showtime.movie.title} detail={venueName(order.showtime.room.cinema.name) + ' · ' + order.showtime.room.name + ' · ' + screeningTime(order.showtime.startTime)} />
         <div className="panel order-code">
-          <div><small>Booking reference{order.status === 'paid' ? ' for ticket pickup' : ''}</small><code>{order.bookingCode}</code></div>
-          <span className="pill">{order.status === 'paid' ? 'Paid' : 'Screening cancelled'}</span>
+          <div><small>Booking reference{paid && !closed ? ' for ticket pickup' : ''}</small><code>{order.bookingCode}</code></div>
+          <span className="pill">{paid ? 'Paid' : cancelled ? 'Screening cancelled' : 'Booking cancelled'}</span>
         </div>
-        {order.status === 'paid' && <div className="tickets-grid">
+        {paid && <div className="tickets-grid">
           {order.tickets.map(ticket => <article className="ticket-card" key={ticket.ticketCode}>
             <div className="ticket-top"><Ticket size={20} /><strong>Seat {ticket.seat.seatRow}{ticket.seat.seatNumber}</strong><span>{catalogLabel(ticket.ticketType.name)}</span></div>
             <div className="ticket-info"><strong>{order.showtime.movie.title}</strong><span>{venueName(order.showtime.room.cinema.name)} · {order.showtime.room.name}</span><span>{screeningTime(order.showtime.startTime)}</span></div>
-            {ticket.checkedInAt ? <div className="state"><strong>Used</strong><p>{screeningTime(ticket.checkedInAt)}</p></div> : <TicketQR code={ticket.ticketCode} />}
+            {ticket.checkedInAt ? <div className="state"><strong>Used</strong><p>{screeningTime(ticket.checkedInAt)}</p></div> :
+              closed ? <div className="state">Check-in closed</div> : <TicketQR code={ticket.ticketCode} />}
           </article>)}
         </div>}
         <div className="panel stack">
@@ -67,7 +92,7 @@ export function BookingDetail() {
           {order.voucher && <div className="line"><span>Code {order.voucher.code}</span><span>−{money(order.discountAmount)}</span></div>}
           {order.pointsUsed > 0 && <div className="line"><span>{order.pointsUsed} points redeemed</span><span>−{money(order.pointsUsed * 1000)}</span></div>}
           <div className="line total"><span>Total</span><strong>{money(order.totalAmount)}</strong></div>
-          {order.status === 'paid' && order.pointsEarned > 0 && <p>+{order.pointsEarned} points earned</p>}
+          {paid && order.pointsEarned > 0 && <p>+{order.pointsEarned} points earned</p>}
           {order.payments.map((payment, index) => <p key={index}>{paymentNames[payment.method]} · {money(payment.amount)}{payment.refundedAt ? ' · Refunded ' + screeningTime(payment.refundedAt) : payment.paidAt ? ' · ' + screeningTime(payment.paidAt) : ''}</p>)}
         </div>
       </>}

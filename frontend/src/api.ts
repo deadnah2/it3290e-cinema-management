@@ -13,6 +13,8 @@ export interface Movie {
   director: string | null;
 }
 export interface Cinema { cinemaId: number; name: string; address: string; city: string; hotline: string | null }
+export type MovieDetails = Movie & { nextShowtime: string | null };
+export type CinemaDetails = Cinema & { rooms: { roomId: number; name: string; roomType: string }[] };
 export interface Showtime {
   showtimeId: number;
   startTime: string;
@@ -56,17 +58,19 @@ export type Quote = {
 export type PaymentMethod = 'card' | 'cash' | 'e_wallet';
 export interface BookingRow {
   bookingCode: string; status: 'paid' | 'cancelled'; title: string; posterUrl: string | null;
-  cinemaName: string; roomName: string; totalAmount: number; ticketCount: number; startTime: string; createdAt: string;
+  cinemaName: string; roomName: string; totalAmount: number; ticketCount: number; checkedInCount: number; startTime: string; createdAt: string;
 }
 export interface Order {
   bookingCode: string;
   status: 'paid' | 'cancelled' | 'pending';
+  holdExpiresAt?: string;
   totalAmount: number;
   discountAmount: number;
   pointsUsed: number;
   pointsEarned: number;
   voucher: { code: string } | null;
   showtime: {
+    status: 'scheduled' | 'cancelled';
     startTime: string;
     movie: Pick<Movie, 'title' | 'posterUrl' | 'ageRating'>;
     room: { name: string; cinema: Pick<Cinema, 'name' | 'address'> };

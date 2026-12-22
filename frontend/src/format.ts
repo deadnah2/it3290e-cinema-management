@@ -7,6 +7,7 @@ const isoDate = new Intl.DateTimeFormat('en-CA', { timeZone: zone, day: '2-digit
 export const money = (amount: number) => vnd.format(amount);
 export const clock = (value: string) => localClock.format(new Date(value));
 export const screeningTime = (value: string) => clock(value) + ' · ' + localDate.format(new Date(value));
+export const screeningDate = (value: string) => isoDate.format(new Date(value));
 export const today = () => isoDate.format(new Date());
 export const dateOnly = (value: string) => value.slice(0, 10).split('-').reverse().join('/');
 export const language = (value: string) => value === 'dubbed' ? 'Dubbed' : 'Subtitled';
