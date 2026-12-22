@@ -4,6 +4,7 @@ import { catalogPath, save, showtimePath } from '../src/management/requests.ts';
 import assert from 'node:assert/strict';
 import {
   addDays,
+  peakHours,
   instant,
   localTime,
   totals,
@@ -110,4 +111,18 @@ test('voucher validation separates amount, percent, timing and redemptions', () 
   assert.ok(validateVoucher(a, b, true, 10, 1, 2));
   assert.equal(validateVoucher(a, b, true, 100, 2, 2), undefined);
   assert.equal(validateVoucher(a, b, false, 50000, null, 2), undefined);
+});
+
+test('peak hours place Monday and Sunday at opposite ends and fill missing times with zero', () => {
+  const matrix = peakHours([
+    { hour: 0, dayOfWeek: 1, ticketCount: 2 },
+    { hour: 23, dayOfWeek: 7, ticketCount: 8 },
+  ]);
+  assert.equal(matrix.length, 24);
+  assert.deepEqual(matrix[0], [2, 0, 0, 0, 0, 0, 0]);
+  assert.deepEqual(matrix[23], [0, 0, 0, 0, 0, 0, 8]);
+  assert.equal(
+    matrix.flat().reduce((x, y) => x + y, 0),
+    10,
+  );
 });

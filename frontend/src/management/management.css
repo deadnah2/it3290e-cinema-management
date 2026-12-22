@@ -134,6 +134,11 @@
 .op-map button.off { background:var(--ink); color:var(--quiet); }
 .op-map button:hover { background:var(--accent); color:var(--ink); }
 .op-legend { margin-top:8px; color:var(--quiet); font-size:.78rem; flex-wrap:wrap; }
+.op-heatmap { overflow:auto; border:1px solid var(--edge); border-radius:14px; background:var(--surface); }
+.op-heatmap table { width:100%; font-size:.85rem; text-align:center; border-collapse:separate; border-spacing:3px; }
+.op-heatmap th,.op-heatmap td { padding:7px 4px; border-radius:4px; }
+.op-heatmap th { background:#302328; color:#e2d2d1; font-size:.81rem; }
+.op-heatmap td { font-weight:620; }
 @media(max-width:1150px) {
   .op-stats { grid-template-columns:repeat(2,minmax(0,1fr)); }
 }

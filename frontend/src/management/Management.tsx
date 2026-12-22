@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import {
   Armchair,
   CalendarDays,
+  ChartColumn,
   CheckCircle2,
   Clapperboard,
   Coffee,
@@ -22,6 +23,7 @@ import { useAuth } from '../auth';
 import { venueName } from '../format';
 import { Brand } from '../ui';
 import type { Area } from './models';
+import { Reports } from './Reports';
 import { Dashboard } from './Dashboard';
 import { CatalogPage } from './CatalogPage';
 import { VenuePage, EmployeeDirectory } from './VenuePage';
@@ -76,6 +78,10 @@ export default function Management({ area }: { area: Area }) {
             <NavLink to={home} end>
               <LayoutDashboard />
               Overview
+            </NavLink>
+            <NavLink to={home + '/reports'}>
+              <ChartColumn />
+              Reports
             </NavLink>
             {admin && (
               <>
@@ -142,6 +148,7 @@ export default function Management({ area }: { area: Area }) {
         </div>
         <Routes>
           <Route index element={<Dashboard admin={admin} />} />
+          <Route path="reports" element={<Reports admin={admin} />} />
           <Route path="employees" element={<EmployeeDirectory admin={admin} notify={notify} />} />
           {admin &&
             catalog.map(([key, label]) => (

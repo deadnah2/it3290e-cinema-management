@@ -1,4 +1,4 @@
-import type { RevenueDay, Occupancy, TopMovie } from './models';
+import type { RevenueDay, Occupancy, TopMovie, PeakHour } from './models';
 
 const dayMs = 86400000;
 export function addDays(day: string, delta: number) {
@@ -74,4 +74,10 @@ export function overlaps(
       Date.parse(s.startTime) < end &&
       Date.parse(s.endTime) > start,
   );
+}
+
+export function peakHours(rows: PeakHour[]) {
+  const matrix = Array.from({ length: 24 }, () => Array<number>(7).fill(0));
+  for (const { hour, dayOfWeek, ticketCount } of rows) matrix[hour][dayOfWeek - 1] = ticketCount;
+  return matrix;
 }

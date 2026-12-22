@@ -70,10 +70,18 @@ export interface Screening {
 }
 export interface RevenueDay {
   period: string;
+  bookingCount: number;
+  productRevenue: number;
+  totalRevenue: number;
   ticketCount: number;
   ticketRevenue: number;
 }
 export interface Occupancy {
+  showtimeId: number;
+  title: string;
+  cinemaName: string;
+  roomName: string;
+  occupancyRate: number;
   movieId: number;
   startTime: string;
   seatCount: number;
@@ -85,4 +93,39 @@ export interface TopMovie {
   title: string;
   ticketCount: number;
   revenue: number;
+}
+
+export interface TopProduct {
+  productId: number;
+  name: string;
+  category: string;
+  quantity: number;
+  amount: number;
+}
+export interface TicketSales {
+  ticketTypeId: number;
+  ticketTypeName: string;
+  format: ScreenFormat;
+  ticketCount: number;
+  revenue: number;
+}
+export interface NoShow {
+  movieId: number;
+  title: string;
+  ticketCount: number;
+  noShowCount: number;
+  noShowRate: number;
+}
+export interface PeakHour {
+  dayOfWeek: number;
+  hour: number;
+  ticketCount: number;
+}
+export interface TopCustomer {
+  customerId: number;
+  fullName: string;
+  phone: string | null;
+  bookingCount: number;
+  totalSpent: number;
+  averageSpent: number;
 }

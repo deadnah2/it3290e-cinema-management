@@ -2,15 +2,14 @@ import { useState } from 'react';
 import { ArrowUpRight, CalendarRange, ChartNoAxesCombined, CircleDollarSign, ScanLine, Ticket } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { dateOnly, money, today, venueName } from '../format';
-import { Status } from '../ui';
+import { Status, useLoad } from '../ui';
 import { Grid, Title, useResource } from './controls';
 import { addDays, rankedFilms, totals } from './metrics';
 import type { RevenueDay, Occupancy, TopMovie } from './models';
 import { query, type Cinema } from '../api';
 import { useAuth } from '../auth';
-import { useLoad } from '../ui';
 
-function CinemaFilter({ site, change }: { site: string; change: (site: string) => void }) {
+export function CinemaFilter({ site, change }: { site: string; change: (site: string) => void }) {
   const sites = useResource<Cinema[]>('/cinemas');
   if (sites.error) return <Status error={sites.error} retry={sites.retry} />;
   return (
