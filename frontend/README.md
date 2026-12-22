@@ -28,7 +28,7 @@ The auditorium hero is original generated artwork. Movie cards use `posterUrl` f
 
 Run `npm run prisma:seed` from `backend/` to create the demo accounts, bookings, and 30-film popular programme with real posters. The standard seed replaces the database's demo data, so use it on a disposable development database.
 
-To include six Blender Studio shorts alongside the popular films, set `SEED_CATALOG=real` before running the standard seed.
+For a catalogue of 36 real films, set `SEED_CATALOG=real` before running the standard seed. This selects the six Blender Studio films with local posters in `frontend/public/posters/`. The default seed uses six fictional films without posters alongside the 30 popular titles.
 
 ```powershell
 $env:SEED_CATALOG = 'real'

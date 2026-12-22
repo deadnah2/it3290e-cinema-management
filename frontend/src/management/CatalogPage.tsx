@@ -121,7 +121,14 @@ function Fields({ kind, entry, genres }: { kind: Collection; entry?: Entry; genr
               </label>
             ))}
           </fieldset>
-          <Field name="posterUrl" label="Poster URL" type="url" value={film?.posterUrl} optional limit={500} />
+          <Field
+            name="posterUrl"
+            label="Poster URL or /posters/ path"
+            pattern="(?:https?://|/posters/).+"
+            value={film?.posterUrl}
+            optional
+            limit={500}
+          />
           <Field name="trailerUrl" label="Trailer URL" type="url" value={film?.trailerUrl} optional limit={500} />
           <label className="full">
             Synopsis
