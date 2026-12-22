@@ -13,9 +13,14 @@ Populate a development database and start the backend as documented in the [API 
 
 - `/movies` and `/cinemas` open the customer catalogue.
 - `/staff/login` opens employee sign-in. Check-in supports typed codes, keyboard scanners, and camera access on HTTPS or localhost.
+- `/admin` opens chain management. Admins can edit the catalogue, cinemas, employees, rooms, seats and showtimes.
+- `/manager` opens the assigned cinema. Managers can schedule screenings, update rooms and seats, manage staff and open the front desk.
+- `/admin/reports` and `/manager/reports` show sales and attendance by screening date in Vietnam time. Only admins can select a cinema or view top customers.
 - `/kiosk` opens public ticket pickup. After pickup, print or reopen the print dialog from the preview. Use the counter for replacement tickets.
 
-Run `npm test` for API client and formatting checks, and `npm run build` for type checking and a production build. Run `npm run preview` to serve the build locally.
+The management pages use employee sign-in at `/staff/login` and the endpoints in the [frontend API mapping](../docs/FRONTEND_API_MAPPING.md).
+
+Run `npm test` for the API client, formatting, scheduling and reporting checks, and `npm run build` for type checking and a production build. Run `npm run preview` to serve the build locally.
 
 The auditorium hero is original generated artwork. Movie cards use `posterUrl` from the existing API and show title placeholders when a poster is unavailable.
 
@@ -23,7 +28,7 @@ The auditorium hero is original generated artwork. Movie cards use `posterUrl` f
 
 Run `npm run prisma:seed` from `backend/` to create the demo accounts, bookings, and 30-film popular programme with real posters. The standard seed replaces the database's demo data, so use it on a disposable development database.
 
-To include six Blender Studio shorts alongside the popular films, set `SEED_CATALOG=real` before running the standard seed.
+For a catalogue of 36 real films, set `SEED_CATALOG=real` before running the standard seed. This selects the six Blender Studio films with local posters in `frontend/public/posters/`. The default seed uses six fictional films without posters alongside the 30 popular titles.
 
 ```powershell
 $env:SEED_CATALOG = 'real'

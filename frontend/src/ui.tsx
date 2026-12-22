@@ -1,7 +1,47 @@
-import { useEffect, useState, type ReactNode } from 'react';
-import { Link } from 'react-router-dom';
+import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
+import { Link, useLocation } from 'react-router-dom';
 import { Film, RotateCcw, Ticket } from 'lucide-react';
 import { errorText } from './api';
+
+const PageFocus = createContext<((heading: HTMLHeadingElement) => void) | null>(null);
+
+export function PageNavigation({ children }: { children: ReactNode }) {
+  const { pathname, hash } = useLocation();
+  const navigation = useRef({ pathname, pendingFocus: false });
+
+  useLayoutEffect(() => {
+    if (navigation.current.pathname !== pathname) {
+      navigation.current = { pathname, pendingFocus: !hash };
+    }
+  }, [pathname, hash]);
+
+  useEffect(() => {
+    if (!hash) window.scrollTo(0, 0);
+  }, [pathname, hash]);
+
+  const focusHeading = useCallback((heading: HTMLHeadingElement) => {
+    if (navigation.current.pathname !== pathname || !navigation.current.pendingFocus) return;
+    navigation.current.pendingFocus = false;
+    heading.focus({ preventScroll: true });
+  }, [pathname]);
+
+  return <PageFocus.Provider value={focusHeading}>{children}</PageFocus.Provider>;
+}
+
+export function RouteHeading({ title, children }: { title: string; children?: ReactNode }) {
+  const heading = useRef<HTMLHeadingElement>(null);
+  const focusHeading = useContext(PageFocus);
+
+  useEffect(() => {
+    document.title = title + ' | Afterglow Cinema';
+  }, [title]);
+
+  useEffect(() => {
+    if (heading.current) focusHeading?.(heading.current);
+  }, [focusHeading]);
+
+  return <h1 ref={heading} tabIndex={-1}>{children ?? title}</h1>;
+}
 
 type Result<T> = { data?: T; error?: unknown; key: string };
 
@@ -40,6 +80,6 @@ export function Poster({ title, src, decorative = false, eager = false }: { titl
   return <div className={'poster poster-fallback poster-' + variant} aria-hidden="true"><Film size={24} /><span>{title}</span></div>;
 }
 
-export function PageHeading({ title, detail }: { title: string; detail?: ReactNode }) {
-  return <div className="page-heading"><h1>{title}</h1>{detail && <p>{detail}</p>}</div>;
+export function PageHeading({ title, detail, pageTitle = title }: { title: string; detail?: ReactNode; pageTitle?: string }) {
+  return <div className="page-heading"><RouteHeading title={pageTitle}>{title}</RouteHeading>{detail && <p>{detail}</p>}</div>;
 }

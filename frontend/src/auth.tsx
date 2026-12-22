@@ -1,6 +1,6 @@
 import { createContext, useContext, useEffect, useState, type Dispatch, type FormEvent, type ReactNode, type SetStateAction } from 'react';
 import { Link, Navigate, Outlet, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
-import { ApiError, errorText, query, request, type Pickup, type User } from './api';
+import { ApiError, errorText, query, request, type Pickup, type RequestOptions, type User } from './api';
 import { dateOnly, venueName } from './format';
 import { Brand, PageHeading, Status } from './ui';
 
@@ -28,7 +28,7 @@ interface Auth {
   enter: (path: string, fields: Record<string, string>) => Promise<User>;
   signOut: () => void;
   refresh: () => Promise<void>;
-  authorized: <T>(path: string, options?: { body?: object; signal?: AbortSignal }) => Promise<T>;
+  authorized: <T>(path: string, options?: RequestOptions) => Promise<T>;
 }
 const AuthContext = createContext<Auth | null>(null);
 
@@ -77,7 +77,7 @@ export function Session({ children }: { children: ReactNode }) {
     setError('');
   }
 
-  async function authorized<T>(path: string, options: { body?: object; signal?: AbortSignal } = {}) {
+  async function authorized<T>(path: string, options: RequestOptions = {}) {
     if (!token) throw new ApiError(401, '', 'Please sign in.');
     try {
       return await request<T>(path, { ...options, token });
@@ -127,17 +127,22 @@ export function useAuth() {
   return value;
 }
 
-export function Guard({ area }: { area: 'customer' | 'employee' | 'counter' }) {
+export function Guard({ area }: { area: 'customer' | 'employee' | 'counter' | 'admin' | 'manager' }) {
   const { user, loading, error, refresh } = useAuth();
   const location = useLocation();
   const GuardContent = area === 'employee' ? 'main' : 'section';
   if (loading) return <GuardContent className="container-xl section"><Status /></GuardContent>;
   if (!user && error) return <GuardContent className="container-xl section"><div className="state state-error"><p role="alert">{error}</p><button className="button secondary" onClick={() => void refresh()}>Try again</button></div></GuardContent>;
   if (!user) return <Navigate replace to={(area === 'customer' ? '/login' : '/staff/login') + query({ next: location.pathname + location.search })} />;
-  const allowed = area === 'customer' ? user.role === 'customer' : area === 'employee' ? user.role !== 'customer' : user.role === 'staff' || user.role === 'manager';
+  const allowed = area === 'employee' ? user.role !== 'customer'
+    : area === 'counter' ? user.role === 'staff' || user.role === 'manager' : user.role === area;
   if (allowed) return <Outlet />;
   return <GuardContent className="container-xl section"><PageHeading title="You don't have access to this page" />
-    <Link className="button secondary" to={user.role === 'customer' ? '/movies' : '/staff/account'}>Back to your workspace</Link></GuardContent>;
+    <Link className="button secondary" to={user.role === 'customer' ? '/movies' : staffHome(user.role)}>Back to your workspace</Link></GuardContent>;
+}
+
+export function staffHome(role: Exclude<User['role'], 'customer'>) {
+  return role === 'staff' ? '/staff/sales' : '/' + role;
 }
 
 function safeDestination(value: string | null, profile: User) {
@@ -147,7 +152,9 @@ function safeDestination(value: string | null, profile: User) {
     if ((profile.role === 'staff' || profile.role === 'manager') && employeeRoute) return value;
   }
   if (profile.role === 'customer') return '/account';
-  return profile.role === 'admin' ? '/staff/account' : '/staff/sales';
+  const home = staffHome(profile.role);
+  if (value && (value === home || value.startsWith(home + '/') || value.startsWith(home + '?'))) return value;
+  return home;
 }
 
 export function SignIn({ staff = false, registration = false }: { staff?: boolean; registration?: boolean }) {
@@ -207,7 +214,7 @@ export function Account() {
   const { user, signOut } = useAuth();
   if (!user) return null;
   return <section className="container-xl section narrow">
-    <PageHeading title={user.fullName} detail="Account details" />
+    <PageHeading title={user.fullName} detail="Account details" pageTitle="Account" />
     <div className="panel">
       <dl className="details">
         <dt>Email</dt><dd>{user.email}</dd>
@@ -221,6 +228,7 @@ export function Account() {
       </dl>
       <div className="actions">
         {user.role === 'customer' && <Link className="button primary" to="/account/bookings">My tickets</Link>}
+        {(user.role === 'admin' || user.role === 'manager') && <Link className="button primary" to={staffHome(user.role)}>Overview</Link>}
         <button className="button secondary" onClick={() => {
           signOut();
           window.location.replace(user.role === 'customer' ? '/movies' : '/staff/login');

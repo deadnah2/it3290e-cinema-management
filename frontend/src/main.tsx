@@ -1,22 +1,16 @@
 import { createRoot } from 'react-dom/client';
 import { BrowserRouter, Link, NavLink, Navigate, Outlet, Route, Routes, useLocation } from 'react-router-dom';
-import { useEffect } from 'react';
+import { lazy, Suspense } from 'react';
 import { Armchair, ArrowRight, Clapperboard, MapPin, Printer, QrCode, Ticket, UserRound } from 'lucide-react';
-import { Account, Guard, ownerOf, Session, SignIn, useAuth } from './auth';
+import { Account, Guard, ownerOf, Session, SignIn, staffHome, useAuth } from './auth';
 import { BookSeats, Checkout, pendingReservation } from './booking';
 import { CinemaDetail, Cinemas, MovieDetail, Movies, SchedulePicker } from './discovery';
 import { BookingDetail, CheckIn, MyBookings, PrintTickets } from './tickets';
-import { Brand, PageHeading } from './ui';
+import { Brand, PageHeading, PageNavigation } from './ui';
 import { venueName } from './format';
 import './style.css';
 
-function ScrollToPage() {
-  const { pathname, hash } = useLocation();
-  useEffect(() => {
-    if (!hash) window.scrollTo(0, 0);
-  }, [pathname, hash]);
-  return null;
-}
+const Management = lazy(() => import('./management/Management'));
 
 function ResumeHold() {
   const { user } = useAuth();
@@ -54,8 +48,9 @@ function StaffLayout() {
   const cinema = user?.role !== 'customer' ? user?.cinema : null;
   return <>
     <header className="site-header no-print"><div className="container-xl header-inner">
-      <Brand to={cinema ? '/staff/sales' : '/staff/account'} />
+      <Brand to="/staff" />
       {cinema && <nav aria-label="Cinema operations">
+        {user?.role === 'manager' && <NavLink to="/manager">Overview</NavLink>}
         <NavLink to="/staff/sales"><Armchair size={17} /> Sell tickets</NavLink>
         <NavLink to="/staff/tickets"><Printer size={17} /> Print tickets</NavLink>
         <NavLink to="/staff/check-in"><QrCode size={17} /> Check in</NavLink>
@@ -83,13 +78,12 @@ function Missing({ staff = false }: { staff?: boolean }) {
 
 function StaffLanding() {
   const { user } = useAuth();
-  return <Navigate replace to={user?.role === 'admin' ? '/staff/account' : '/staff/sales'} />;
+  return user && user.role !== 'customer' ? <Navigate replace to={staffHome(user.role)} /> : null;
 }
 
 function App() {
   return <BrowserRouter>
-    <Session>
-      <ScrollToPage />
+    <PageNavigation><Session>
       <Routes>
         <Route element={<CustomerLayout />}>
           <Route index element={<Navigate to="/movies" replace />} />
@@ -109,6 +103,13 @@ function App() {
           <Route path="*" element={<Missing />} />
         </Route>
         <Route path="staff/login" element={<main><SignIn staff /></main>} />
+        {(['admin', 'manager'] as const).map(area => (
+          <Route key={area} element={<Guard area={area} />}>
+            <Route path={area + '/*'} element={
+              <Suspense fallback={<main className="state">Loading…</main>}><Management area={area} /></Suspense>
+            } />
+          </Route>
+        ))}
         <Route element={<Guard area="employee" />}>
           <Route path="staff" element={<StaffLayout />}>
             <Route index element={<StaffLanding />} />
@@ -125,7 +126,7 @@ function App() {
         </Route>
         <Route path="kiosk" element={<main><PrintTickets kiosk /></main>} />
       </Routes>
-    </Session>
+    </Session></PageNavigation>
   </BrowserRouter>;
 }
 
