@@ -89,9 +89,11 @@ const base = (import.meta.env?.VITE_API_BASE_URL || '/api').replace(/\/$/, '');
 export class ApiError extends Error {
   readonly status: number;
   readonly identifier: string;
+  readonly detail?: string;
 
-  constructor(status: number, identifier: string, message: string) {
+  constructor(status: number, identifier: string, message: string, detail?: string) {
     super(message);
+    this.detail = detail;
     this.status = status;
     this.identifier = identifier;
   }
@@ -140,11 +142,12 @@ function responseMessage(status: number, identifier: string, message: string) {
   return 'The cinema server couldn’t process this request. Try again.';
 }
 
-export async function request<T>(path: string, options: { body?: object; token?: string; signal?: AbortSignal } = {}): Promise<T> {
+export type RequestOptions = { body?: object; method?: 'POST' | 'PATCH' | 'DELETE'; signal?: AbortSignal };
+export async function request<T>(path: string, options: RequestOptions & { token?: string } = {}): Promise<T> {
   let response: Response;
   try {
     response = await fetch(base + path, {
-      method: options.body === undefined ? 'GET' : 'POST',
+      method: options.method ?? (options.body === undefined ? 'GET' : 'POST'),
       headers: {
         Accept: 'application/json',
         ...(options.body === undefined ? {} : { 'Content-Type': 'application/json' }),
@@ -164,7 +167,8 @@ export async function request<T>(path: string, options: { body?: object; token?:
   const prefix = /^([A-Z][A-Z_]+):\s*/.exec(raw);
   const message = prefix ? raw.slice(prefix[0].length) : raw;
   const identifier = prefix?.[1] ?? '';
-  throw new ApiError(response.status, identifier, responseMessage(response.status, identifier, message));
+  const detail = [400, 403, 409].includes(response.status) ? message : undefined;
+  throw new ApiError(response.status, identifier, responseMessage(response.status, identifier, message), detail);
 }
 
 export function query(values: Record<string, string | number | undefined>) {
