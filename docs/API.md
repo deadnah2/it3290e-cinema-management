@@ -309,7 +309,7 @@ Công khai, không cần đăng nhập. Giữ ghế (luồng đặt vé) mới c
 
 ## 8. Đặt vé
 
-Luồng màn hình: sơ đồ ghế và bắp nước → `POST /bookings` (giữ ghế, bắt đầu đếm ngược) → màn thanh toán → trả tiền. Hết hạn giữ ghế mà chưa trả tiền thì đơn tự huỷ, ghế trở lại trống.
+Luồng màn hình: sơ đồ ghế và bắp nước → `POST /bookings` (giữ ghế, bắt đầu đếm ngược) → màn thanh toán → trả tiền. Chọn nhầm ghế thì bấm huỷ (`POST /bookings/:id/cancel`) để chọn lại ngay. Hết hạn giữ ghế mà chưa trả tiền thì đơn tự huỷ, ghế trở lại trống.
 
 ### `POST /bookings`: giữ ghế, tạo đơn chờ thanh toán
 
@@ -442,9 +442,25 @@ Gửi đúng mã và số điểm khách vừa xem ở báo giá. Server tính l
 - **401:** chưa đăng nhập. **403:** admin. **404:** như báo giá
 - **400:** khách trả tiền mặt ("Thanh toán online chỉ dùng thẻ hoặc ví"), quầy trả bằng ví ("Tại quầy chỉ nhận tiền mặt hoặc thẻ"), hoặc lỗi mã giảm giá, điểm như báo giá. Khách ở lại màn thanh toán sửa rồi gửi lại
 - **409:** đơn không trả được nữa, web rời màn thanh toán
-  - `BOOKING_EXPIRED`: quá 10 phút giữ ghế, về sơ đồ ghế chọn lại
+  - `BOOKING_EXPIRED`: quá 10 phút giữ ghế, hoặc đơn đã bị huỷ, về sơ đồ ghế chọn lại
   - `BOOKING_NOT_PENDING`: đơn đã thanh toán rồi (ví dụ bấm hai lần), sang màn vé của tôi
   - `SHOWTIME_CANCELLED`: rạp đã huỷ suất, về danh sách suất chiếu
+
+### `POST /bookings/:id/cancel`: huỷ đơn đang chờ thanh toán
+
+Cùng quyền như báo giá. Dùng khi khách chọn nhầm hoặc thiếu ghế, hay khách ở quầy đổi ý: ghế trống lại ngay, không phải chờ hết 10 phút giữ ghế. Không có body.
+
+`data` trả về (200, ví dụ thật):
+```json
+{ "bookingId": 96, "bookingCode": "YD8HRUJU", "status": "cancelled" }
+```
+
+- Vé của đơn bị xoá nên ghế về `available` ngay. Đơn còn lại với `status = cancelled`, không hiện ở `GET /me/bookings`
+- Trả về 200 thì xoá đơn đang chờ lưu ở web và về sơ đồ ghế
+- Chỉ huỷ được đơn `pending`. Đơn đã thanh toán không huỷ được (chỉ rạp huỷ suất mới hoàn tiền)
+- Bấm thanh toán và huỷ cùng lúc thì chỉ một lệnh thành công, lệnh kia ra 409
+- **401:** chưa đăng nhập. **403:** admin. **404:** như báo giá
+- **409:** "Đơn không còn chờ thanh toán": đơn đã thanh toán hoặc đã huỷ ở nơi khác (tab khác, hết hạn giữ ghế). Web cũng xoá đơn đang chờ và về sơ đồ ghế, sơ đồ hiện đúng trạng thái ghế
 
 ## 9. Vé của tôi
 

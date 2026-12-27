@@ -427,6 +427,28 @@ function CheckoutOrder({ reservation, staff }: { reservation: Reservation; staff
     navigate(destination(hold.bookingCode));
   }
 
+  // Release the held seats now instead of waiting for the hold to expire
+  async function cancel() {
+    if (sending.current) return;
+    sending.current = true;
+    setBusy(true);
+    setProblem('');
+    try {
+      await auth.authorized('/bookings/' + hold.bookingId + '/cancel', { method: 'POST' });
+      sessionStorage.removeItem(pendingKey);
+      navigate(reservation.back, { replace: true });
+    } catch (failure) {
+      // 409: already paid or cancelled elsewhere, so this page no longer holds any seats
+      if (failure instanceof ApiError && failure.status === 409) {
+        sessionStorage.removeItem(pendingKey);
+        navigate(reservation.back, { replace: true });
+      } else setProblem(errorText(failure));
+    } finally {
+      sending.current = false;
+      setBusy(false);
+    }
+  }
+
   return <section className="container-xl section">
     <Link className="text-link" to={reservation.schedule}>← Back to showtimes</Link>
     <BookingProgress step="Payment" staff={staff} />
@@ -436,6 +458,7 @@ function CheckoutOrder({ reservation, staff }: { reservation: Reservation; staff
         <div className="panel deadline" data-state={remaining ? remaining < 60 ? 'ending' : 'active' : 'expired'}>
           <Clock3 size={22} aria-hidden="true" /><div><strong>{remaining ? 'Time left to pay' : 'Your seat hold expired'}</strong><small>Booking reference <code>{hold.bookingCode}</code></small></div>
           {remaining > 0 && <time dateTime={'PT' + remaining + 'S'}>{timer}</time>}
+          {remaining > 0 && !uncertain && <button type="button" className="button secondary" disabled={busy} onClick={cancel}>Cancel booking</button>}
         </div>
         {uncertain && <div className="panel stack">
           <p>Check booking {hold.bookingCode} before continuing.</p>

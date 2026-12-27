@@ -273,6 +273,33 @@ export class BookingService {
     });
   }
 
+  // Khách hoặc nhân viên bỏ đơn đang chờ để chọn lại ghế, khỏi chờ hết hạn giữ ghế
+  async cancelBooking(user: IJwtPayload, bookingId: number) {
+    const { bookingCode } = await this.prisma.booking.findFirstOrThrow({
+      where: this.buildOwnBookingWhere(user, bookingId),
+      select: { bookingCode: true },
+    });
+
+    await this.prisma.$transaction(async (tx) => {
+      // UPDATE có điều kiện tự khoá dòng: bấm thanh toán cùng lúc thì lệnh sau chờ lệnh trước
+      const { count } = await tx.booking.updateMany({
+        where: { bookingId, status: 'pending' },
+        data: { status: 'cancelled' },
+      });
+      if (count === 0) {
+        throw new CConflictException(
+          BookingService.name,
+          'Đơn không còn chờ thanh toán',
+        );
+      }
+
+      // Xoá vé để ghế trống lại, giống job dọn đơn
+      await tx.ticket.deleteMany({ where: { bookingId } });
+    });
+
+    return { bookingId, bookingCode, status: 'cancelled' };
+  }
+
   async getListMyBooking(customerId: number) {
     // JOIN ticket nên đơn hết hạn chưa trả (job đã xoá vé) tự rơi ra
     return this.prisma.$queryRaw`

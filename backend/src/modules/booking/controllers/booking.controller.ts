@@ -69,4 +69,15 @@ export class BookingController {
   ) {
     return this.bookingService.payBooking(user, id, body);
   }
+
+  @Post(':id/cancel')
+  @Roles('customer', 'staff', 'manager')
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({ summary: 'Huỷ đơn đang chờ thanh toán, ghế trống lại ngay' })
+  cancelBooking(
+    @CurrentUser() user: IJwtPayload,
+    @Param('id', ParseIntPipe) id: number,
+  ) {
+    return this.bookingService.cancelBooking(user, id);
+  }
 }
