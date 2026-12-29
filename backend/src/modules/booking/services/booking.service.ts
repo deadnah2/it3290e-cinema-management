@@ -1,4 +1,4 @@
-import { Injectable } from '@nestjs/common';
+import { Injectable, Logger } from '@nestjs/common';
 
 import { PaymentMethod, Prisma } from '@prisma/client';
 import { randomInt } from 'crypto';
@@ -30,6 +30,8 @@ const COUNTER_METHODS: PaymentMethod[] = ['cash', 'card'];
 
 @Injectable()
 export class BookingService {
+  private readonly logger = new Logger(BookingService.name);
+
   constructor(private readonly prisma: PrismaService) {}
 
   async createBooking(user: IJwtPayload, dto: CreateBookingDto) {
@@ -195,7 +197,7 @@ export class BookingService {
         holdExpiresAt: await this.getHoldExpiresAt(booking.createdAt),
       };
     } catch (error) {
-      // Ghế vừa bị người khác giữ thì UNIQUE (showtime_id, seat_id) báo trùng
+      // this.logger Ghế vừa bị người khác giữ thì UNIQUE (showtime_id, seat_id) báo trùng
       if (
         error instanceof Prisma.PrismaClientKnownRequestError &&
         error.code === 'P2002'

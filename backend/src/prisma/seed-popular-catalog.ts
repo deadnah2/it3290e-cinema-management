@@ -17,7 +17,11 @@ const screeningTimes = [
   '22:30',
 ];
 
-export async function seedPopularCatalog(prisma: PrismaClient) {
+// skip: bỏ trống một ngày của một rạp, seed dành ngày đó cho suất demo
+export async function seedPopularCatalog(
+  prisma: PrismaClient,
+  skip?: { date: string; cinemaId: number },
+) {
   const now = new Date();
   const dates = Array.from({ length: 7 }, (_, index) =>
     new Date(now.getTime() + localOffset + index * day)
@@ -47,7 +51,11 @@ export async function seedPopularCatalog(prisma: PrismaClient) {
             return rooms.map((room) => ({ ...room, date, startTime }));
           }),
         )
-        .filter((slot) => slot.startTime > now);
+        .filter(
+          (slot) =>
+            slot.startTime > now &&
+            !(slot.date === skip?.date && slot.cinemaId === skip.cinemaId),
+        );
 
       const scheduled = await tx.showtime.findMany({
         where: { endTime: { gt: now }, status: 'scheduled' },

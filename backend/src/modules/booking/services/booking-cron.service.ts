@@ -9,8 +9,6 @@ export class BookingCronService {
 
   constructor(private readonly prisma: PrismaService) {}
 
-  // Dọn đơn chờ quá 10 phút: xoá vé để ghế trống lại, đơn chuyển cancelled
-  // Lỗi trong hàm @Cron được thư viện bắt và ghi log, job phút sau vẫn chạy
   @Cron(CronExpression.EVERY_MINUTE)
   async expirePendingBookings() {
     // CALL trả về một dòng chứa tham số OUT, tên cột là tên tham số
