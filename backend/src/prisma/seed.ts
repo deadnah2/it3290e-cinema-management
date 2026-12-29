@@ -48,6 +48,9 @@ const MINUTE = 60 * 1000;
 const HOUR = 60 * MINUTE;
 const VN_OFFSET = 7 * HOUR;
 
+// Ngày thuyết trình, giờ nào cũng có suất để demo (xem phần suất chiếu)
+const DEMO_DATE = '2026-12-29';
+
 // Ngày theo giờ Việt Nam, cách hôm nay offset ngày, dạng YYYY-MM-DD
 const vnDate = (offset: number): string =>
   new Date(Date.now() + VN_OFFSET + offset * 24 * HOUR)
@@ -439,7 +442,34 @@ async function main() {
 
   // ===== Suất chiếu: 14 ngày trước đến 7 ngày sau =====
 
-  await seedPopularCatalog(prisma);
+  // Ngày demo: cả rạp đầu tiên chỉ chiếu A Quiet Place, các phòng thay nhau liền suất từ 07:00
+  // Giờ nào cũng có suất sắp chiếu để bán vé và soát vé ngay, phim khác tự xếp sang ngày khác
+  const demoCinemaId = cinemas[0].cinemaId;
+  await seedPopularCatalog(prisma, { date: DEMO_DATE, cinemaId: demoCinemaId });
+  const demoMovie = await prisma.movie.findFirstOrThrow({
+    where: { title: 'A Quiet Place' },
+  });
+  const demoRooms = rooms.filter((room) => room.cinemaId === demoCinemaId);
+  // 90 phút + 15 phút dọn, 3 phòng: 35 phút một suất
+  const demoStep = Math.ceil((demoMovie.durationMin + 15) / demoRooms.length);
+  const demoShowtimes: Prisma.ShowtimeCreateManyInput[] = [];
+  for (
+    let startTime = vnTime(DEMO_DATE, '07:00');
+    startTime <= vnTime(DEMO_DATE, '23:30');
+    startTime = addMinutes(startTime, demoStep)
+  ) {
+    demoShowtimes.push({
+      movieId: demoMovie.movieId,
+      roomId: demoRooms[demoShowtimes.length % demoRooms.length].roomId,
+      format: ScreenFormat.F2D,
+      languageVersion: LanguageVersion.subtitle,
+      startTime,
+      endTime: addMinutes(startTime, demoMovie.durationMin + 15),
+      basePrice: basePriceOf(startTime, ScreenFormat.F2D),
+    });
+  }
+  await prisma.showtime.createMany({ data: demoShowtimes });
+
   const popularShowtimes = await prisma.showtime.findMany({
     select: { roomId: true, startTime: true, endTime: true },
   });
